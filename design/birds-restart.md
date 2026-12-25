@@ -129,6 +129,18 @@ follows. The synth blurred all of that together and so sounded gentler and less 
 - **Still wrong in m4_28 note 2** with either setting: the 1.1 to 1.8 kHz band is about 25 dB too loud in the synth (real -55 dB, synth -28 dB);
   probably the halftone second voice firing in that note (its 1.5 x f0 test finds something near 1077 Hz). Not yet checked.
 
+## Rebuilding the working files after a lost container (learned the hard way, Dec 2026)
+A new cloud container keeps the repository and nothing else: no scratchpad, no recordings, no Python packages. What to do:
+- **The owner's originals** are the six screen recordings `ScreenRecording_11-14-2026_22-09-22_1.mp4`, `22-13-44`, `22-15-49`, `22-18-49`, `22-29-00`, `22-38-49` (the owner re-attaches them; they are not in the repository, licences). Each has audio (AAC 44.1 kHz stereo).
+  Extract: `ffmpeg -i X.mp4 -vn -ac 1 -ar 44100 rN.wav`. The first four are the clean alarm-call series (an intro, the calls, then the owner's spoken notes at the end), the fifth the feeding flock, the sixth the winter flock.
+- **Cut the call series** (leave out the intro and the speech): r1 from 7 s for 62 s, r2 from 8 s for 71 s, r3 from 3 s for 110 s, r4 from 4 s for 52 s. `gull_batch.py` on these gave medians 0.906, 0.871, 0.964, 0.908 (c1 to c4), no failures, the same as before the move.
+- **Python:** `python3 -m venv venv; venv/bin/pip install numpy scipy matplotlib` (needs nothing else). Run scripts with `-I`.
+- **Other recordings (could not be fetched in this container):** Xeno-canto's API (v3) needs an account key and its website is behind a bot check (do not try to get round it);
+  Wikimedia Commons has about 20 usable gull files (Xeno-canto uploads among them, e.g. XC436943 begging, XC707075 flight call, XC488995 colony; Ring-billed XC75111; Larus fuscus and L. marinus
+  clips; a 183 s herring-gull recording `W1CDR0001420`), but its file server rate-limited this container's shared address ("wait 603 s", four times, no file delivered). A polite fetcher
+  (one request at a time, a 6 s pause, honour `retry-after`, an identifying User-Agent) worked for the API queries but not for the downloads. Retry from another day or another address.
+- **The owner's server** (`Server:AI`, `D:\AI`) has no gull files; its system Python has numpy, scipy and matplotlib. The recordings were never on it.
+
 ## Ideas for the second attempt
 - Start from ONE clean bird and one call type and make the spectrogram match (look score above 0.9), then widen. Use the four clean recordings (m1 to m4) as the test set from the start.
 - Model what the real calls show: a call as a few notes, each with a pitch contour that may step, a loudness contour that holds then drops, a rough or clean voice (a noise-dominated squeal needs a noise source, not harmonics plus noise), an optional second voice, no added flutter.

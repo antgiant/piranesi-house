@@ -141,6 +141,19 @@ A new cloud container keeps the repository and nothing else: no scratchpad, no r
   (one request at a time, a 6 s pause, honour `retry-after`, an identifying User-Agent) worked for the API queries but not for the downloads. Retry from another day or another address.
 - **The owner's server** (`Server:AI`, `D:\AI`) has no gull files; its system Python has numpy, scipy and matplotlib. The recordings were never on it.
 
+## What the six recordings are (read from the owner's spoken notes, Dec 2026) and the kinds of call in them
+All six are Herring Gull, recorded by the same hand: Microtrack 2 recorder, Sennheiser MKH 416T microphone. Speech-to-text (faster-whisper small.en, run on 16 kHz samples; the first pass
+garbled the species and missed file 4, a second pass on the intro and the end with a prompt and no speech filter read everything):
+- File 1 (22:09): ML165927, 16 June 2011 3:05 pm, Appledore Island, Maine, 70 F, **"Yow and kek-kek alarm call"**, one individual, marine shoreline, 1 m.
+- File 2 (22:13): catalog number not heard, 15 June 2011 2:35 pm, 70 F, **"Swoop and soar alarm call"**, one individual, 2 to 10 m.
+- File 3 (22:15): ML165926 (heard as 1-5-9-2-6), 16 June 2011 2:54 pm, 70 F, **"Yow and kek-kek alarm calls"**, one individual, 1 m.
+- File 4 (22:18): ML165931, 20 June 2011 10:58 am, Smuttynose Island, Maine, 70 F, **"Yow alarm call"**, one individual, 1 m.
+- File 5 (22:29): 6 Nov 2020, Venetian Shores Park, Lindenhurst, New York, 65 F, started about 12:44 pm (the feeding flock). File 6 (22:38): 10 Feb 2023, same park, 60 F, about 12:55 pm (the winter flock).
+- **Four kinds of call found by measuring the 129 isolated calls of files 1 to 4** (`gull_measure.py`; k-means on log duration, log median pitch, slope, range, parts, turns, second-voice share; the owner is
+  to name them by ear): **A** short falling note, 54 calls (0.26 s, 1350 Hz, slope -0.18: all of file 2's 11 clean calls and 41 of file 3's 45); **B** falling "yow", 36 (0.42 s, 2 to 3 parts, slope -0.35; 33 from
+  file 4); **C** the same with a two-voice middle part, 12 (all file 4); **D** long steady "yow", 27 (0.6 s, 1070 Hz, flat to rising, a wavy end; 26 from file 1). Typical synth scores: A 0.966, D 0.912, B 0.868, C 0.845.
+  Open: "swoop and soar" (file 2) fell into A, so either the measurements cannot separate it or it is that falling note.
+
 ## Ideas for the second attempt
 - Start from ONE clean bird and one call type and make the spectrogram match (look score above 0.9), then widen. Use the four clean recordings (m1 to m4) as the test set from the start.
 - Model what the real calls show: a call as a few notes, each with a pitch contour that may step, a loudness contour that holds then drops, a rough or clean voice (a noise-dominated squeal needs a noise source, not harmonics plus noise), an optional second voice, no added flutter.

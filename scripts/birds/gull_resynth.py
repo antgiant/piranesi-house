@@ -50,7 +50,7 @@ def para(m, i):
     return i + p, np.exp(b - 0.25 * (a - c) * p)
 
 
-def main(rec, T0, T1, CS, CE, out):
+def main(rec, T0, T1, CS, CE, out, return_params=False):
     sr, x = wavfile.read(rec)
     x = x.astype(float) / 32768 if x.dtype == np.int16 else x.astype(float)
     if x.ndim > 1:
@@ -362,6 +362,14 @@ def main(rec, T0, T1, CS, CE, out):
     plt.tight_layout()
     plt.savefig(os.path.join(out, 'compare.png'), dpi=70)
     plt.close(fig)
+    if return_params:                                  # what was measured, as plain numbers (for sorting calls into kinds)
+        P = {'dur': CE - CS, 'score': score,
+             'f0_t': [float(t[j] - t[on]) for j in kn], 'f0_hz': [float(f0s[j]) for j in kn],
+             'steps_t': [float(t[j + 1] - t[on]) for j in steps],
+             'level_t': [float(t2[j] - t[on]) for j in gk], 'level_db': [float(gdb[j]) for j in gk],
+             'second_voice_share': float(np.mean(R[on:off + 1])),
+             'noise_rms': float(np.sqrt(np.mean(nz ** 2))), 'tone_rms': float(np.sqrt(np.mean((y - nz) ** 2)))}
+        return score, P
     return score
 
 

@@ -178,6 +178,20 @@ garbled the species and missed file 4, a second pass on the intro and the end wi
 - **A rebuilt train** (every note rebuilt and placed at its real time) matches the real one in note times, shapes and gaps (XC330973 and XC412743 sent to the owner).
 - **Not yet:** clean the statistics (the filter above), fit a grammar (opening notes, steady middle, slowing end, with spread between trains), the same for begging and mews, and synthesise a train from the grammar alone rather than from measured notes.
 
+## Overnight collection (owner asked for every call kind to review): what was built and what it showed
+- **"Choppy and robotic at the end" (owner, on the rebuilt long calls) was digital silence.** Real recordings are never silent between notes (a floor of -35 to -40 dB: room, wind, distance); notes rebuilt one by one and placed in empty
+  space start and stop against black. Fix: a continuous background under the whole call, noise shaped like the recording's own quietest stretches (`gull_render.bed_psd` / `bed_noise`). First version took "everything outside the notes", which
+  for begging and flight recordings included call tails and made steady tonal bands in the bed; now the quietest 20% of 0.1 s blocks outside the notes. Checked by picture and by the 4 ms level between notes; not yet by ear.
+- **A note is now a recipe** (`gull_resynth.synth_recipe`, `load_recipe`): pitch track, harmonic amplitudes, second voice, level knots, noise envelope and timing; rebuilding from the recipe alone matches the pipeline output to 1.3 steps of 16-bit audio.
+  `gull_train.py` writes one `recipe.npz` per note (`--calls` mode for whole isolated calls: the owner's yow and kek-kek series).
+- **Library and generator** (`gull_library.py`, `gull_generate.py`): 1,006 notes (673 with look score 0.7 or more, not too long or quiet) from 30 recordings (26 Xeno-canto, the owner's 4 Macaulay series). A new call: long call = timing of a real train of that bird (gaps smoothed over 5 notes, jittered 5%, so the slowing at the end
+  is kept), notes drawn by class (opening, middle, ending) from that bird's own notes; other kinds = a bout of 6 to 17 consecutive real notes with their gaps (capped at 2.5 s, jittered 8%), notes re-drawn; each note gets a small pitch change (1.2%) and level change (1 dB); all on that recording's background.
+  Not yet: invent a pitch contour, change note length, mix birds, learn timing statistics across birds (the grammar is "copy a real bird's rhythm with jitter").
+- **Where it is weak:** flight and mew recordings are flocks (overlapping birds, wind): notes are rough blocks; 6 recordings scored 0.5 to 0.64 and gave few usable notes (alarm_XC518969, beg_XC677717, flight_XC1025218, flight_XC1184281, mew_XC1036311, long_XC553702).
+  The note finder splits multi-part calls (yow) into pieces: use the call finder (`--calls`) for those.
+- **The review page** (private artifact "Gull call review", 19 recordings, each: real excerpt, rebuilt, two new calls, with spectrograms) is the thing to listen to. Source clips are Xeno-canto (CC BY-NC-SA / BY-NC-ND) and Macaulay: private review only.
+- **To redo after a lost container:** re-attach the six screen recordings; Xeno-canto via API v3 with the owner's key (environment secret preferred); then `gull_train.py` per recording, `gull_library.py`, `gull_generate.py`.
+
 ## Ideas for the second attempt
 - Start from ONE clean bird and one call type and make the spectrogram match (look score above 0.9), then widen. Use the four clean recordings (m1 to m4) as the test set from the start.
 - Model what the real calls show: a call as a few notes, each with a pitch contour that may step, a loudness contour that holds then drops, a rough or clean voice (a noise-dominated squeal needs a noise source, not harmonics plus noise), an optional second voice, no added flutter.

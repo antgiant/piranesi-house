@@ -60,6 +60,26 @@ def render(rec, train_dir, train_index=0, pad=0.3, bed_gain=1.0):
     return sr, x[n0:n1], y + bed, t0
 
 
+def render_span(rec, train_dir, t0, t1, bed_gain=1.0, pre=0.03):
+    """Every analysed note whose start falls in [t0, t1] seconds of the recording, rebuilt and put on the recording's quiet background.
+    Returns (sr, real excerpt, rebuilt excerpt)."""
+    sr, x = wavfile.read(rec)
+    x = x.astype(float) / 32768 if x.dtype == np.int16 else x.astype(float)
+    trains = json.load(open(os.path.join(train_dir, 'trains.json')))
+    n0, n1 = int(t0 * sr), min(int(t1 * sr), len(x))
+    y = np.zeros(n1 - n0)
+    allp = [(ti, p) for ti, t in enumerate(trains) for p in t]
+    for ti, p in allp:
+        if not (t0 <= p['start'] <= t1):
+            continue
+        s = wavfile.read(os.path.join(train_dir, 'n_%02d_%02d' % (ti, p['idx']), 'synth.wav'))[1].astype(float) / 32768
+        k = int(max(p['start'] - pre, 0) * sr) - n0              # pre: how far before the note the rebuilt clip starts (0.03 notes, 0.1 whole calls)
+        if k >= 0 and k + len(s) <= len(y):
+            y[k:k + len(s)] += s
+    f, pp, rms = bed_psd(x, sr, [(p['start'], p['end']) for _, p in allp])
+    return sr, x[n0:n1], y + bed_noise(f, pp, rms, sr, len(y)) * bed_gain
+
+
 if __name__ == '__main__':
     rec, d, out = sys.argv[1:4]
     sr, real, synth, t0 = render(rec, d, int(sys.argv[4]) if len(sys.argv) > 4 else 0)

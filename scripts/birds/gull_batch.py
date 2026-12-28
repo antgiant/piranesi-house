@@ -49,6 +49,40 @@ def find_calls(x, sr, min_dur=0.25, max_dur=1.5, min_gap=0.25, bridge=0.1, thres
             and (k == 0 or s[0] - out[k - 1][1] > min_gap) and (k == len(out) - 1 or out[k + 1][0] - s[1] > min_gap)]
 
 
+def find_notes(x, sr, rise_db=10.0, min_dur=0.04, max_dur=0.6, merge_gap=0.012, floor_win=0.5):
+    """Notes in a train (a long call, mews, begging): a note is where the 0.9 to 8 kHz level stands rise_db above its own local floor
+    (the running minimum over floor_win seconds), so a steady hum or wind does not join notes together or hide quiet ones.
+    Returns (start, end) pairs, each trimmed to where the note is within 20 dB of its own peak."""
+    from scipy.ndimage import minimum_filter1d, uniform_filter1d
+    sos = butter(4, [900, 8000], 'bp', fs=sr, output='sos')
+    e = np.abs(sosfilt(sos, x))
+    h = int(0.0025 * sr)
+    dt = h / sr
+    env = np.sqrt(np.convolve(e ** 2, np.ones(h) / h, 'same'))[::h]
+    db = 20 * np.log10(env + 1e-7)
+    floor = uniform_filter1d(minimum_filter1d(db, max(int(floor_win / dt), 3)), max(int(0.2 / dt), 3))
+    on = (db - floor) > rise_db
+    nb = max(int(round(merge_gap / dt)), 1)
+    segs, i = [], 0
+    while i < len(on):
+        if on[i]:
+            j = i
+            while j < len(on) and (on[j] or on[j:j + nb].any()):
+                j += 1
+            segs.append((i, j))
+            i = j
+        else:
+            i += 1
+    out = []
+    for i0, i1 in segs:
+        if not (min_dur < (i1 - i0) * dt < max_dur):
+            continue
+        seg = env[i0:i1]
+        ok = np.where(seg >= 0.10 * seg.max())[0]
+        out.append(((i0 + ok[0]) * dt - dt, (i0 + ok[-1]) * dt + dt))
+    return [s for s in out if s[0] > 0.03]
+
+
 if __name__ == '__main__':
     rec, outdir = sys.argv[1:3]
     sr, x = wavfile.read(rec)

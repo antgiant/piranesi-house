@@ -167,6 +167,17 @@ garbled the species and missed file 4, a second pass on the intro and the end wi
   (for example subtract a slow running minimum from the envelope, or use spectral flux).
 - **Next:** onset-based note finder; a long-call grammar (note count, period, a first slower part, notes getting shorter?, a final slower part); then the other kinds.
 
+## Long call, second pass: trains of notes (note finder, `gull_train.py`, what a train looks like)
+- **Onset-based note finder** (`gull_batch.find_notes`): a note is where the 0.9 to 8 kHz level stands 10 dB above its own local floor (running minimum over 0.5 s, smoothed), notes closer than 12 ms merged, each trimmed to within 20 dB of its peak. It
+  finds the notes the level-threshold finder missed and is not fooled by a steady hum (XC330973: 22 notes in a regular train, none missing).
+- **`gull_train.py REC OUT [min_notes]`** finds the notes, groups them into trains (a gap over 0.7 s ends one), rebuilds each note with the model (0.7 s window pads of 0.03 s before and 0.05 s after) and writes `trains.json`.
+  Six long-call recordings (XC330973, XC412742, XC412743, XC327084, XC412745, XC1173241): 134 notes, median look 0.76 to 0.87 per recording, 7 notes failed.
+- **What a long-call train looks like (first pass, noisy):** the gap between notes is steady at 0.30 to 0.35 s through the middle of the train (every recording) and slows to 0.4 to 0.6 s over the last notes; a note is about 0.2 to 0.3 s long; median pitch 1.1 to 1.3 kHz, each note a rise then a hooked fall.
+  Trains of 14 to 32 notes (5 to 11 s). In two recordings (XC412742, XC412743) the first notes are shorter, lower (800 to 980 Hz) and 20 dB quieter, building up; in the others the train starts at full level.
+  Some very short, very quiet "notes" at the ends of trains are false detections or failed fits (levels about -60 dB): filter notes by length (over 0.12 s), level (within 15 dB of the train median) and score (over 0.7) before taking statistics.
+- **A rebuilt train** (every note rebuilt and placed at its real time) matches the real one in note times, shapes and gaps (XC330973 and XC412743 sent to the owner).
+- **Not yet:** clean the statistics (the filter above), fit a grammar (opening notes, steady middle, slowing end, with spread between trains), the same for begging and mews, and synthesise a train from the grammar alone rather than from measured notes.
+
 ## Ideas for the second attempt
 - Start from ONE clean bird and one call type and make the spectrogram match (look score above 0.9), then widen. Use the four clean recordings (m1 to m4) as the test set from the start.
 - Model what the real calls show: a call as a few notes, each with a pitch contour that may step, a loudness contour that holds then drops, a rough or clean voice (a noise-dominated squeal needs a noise source, not harmonics plus noise), an optional second voice, no added flutter.

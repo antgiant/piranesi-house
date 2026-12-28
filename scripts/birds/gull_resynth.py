@@ -50,6 +50,12 @@ def para(m, i):
     return i + p, np.exp(b - 0.25 * (a - c) * p)
 
 
+def load_recipe(path):
+    """A recipe saved by gull_train.py (.npz) as a dict, scalars as plain numbers."""
+    z = np.load(path)
+    return {k: (z[k].item() if z[k].ndim == 0 else z[k]) for k in z.files}
+
+
 def synth_recipe(R, seed=2):
     """Rebuild a note from its recipe alone (no recording). Same arithmetic as the synthesis in main()."""
     sr, n = R['sr'], R['n']

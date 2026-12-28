@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""Gather every good note of every analysed recording into one library: each note's recipe (see gull_resynth.synth_recipe) and
+measurements, and each recording's background spectrum.   usage: python3 -I scripts/birds/gull_library.py TRAIN_ROOT WAV_DIR OUT.pkl
+TRAIN_ROOT holds one folder per recording named KIND_ID (long_XC330973, beg_..., mew_..., alarm_..., flight_...) written by gull_train.py;
+WAV_DIR holds KIND_ID.wav. The library is a scratch file (pickle), not for the repository (it is derived from licensed recordings)."""
+import glob, json, os, pickle, sys
+import numpy as np
+from scipy.io import wavfile
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import gull_resynth as G, gull_render as R
+
+if __name__ == '__main__':
+    root, wavdir, out = sys.argv[1:4]
+    lib = {'recordings': {}, 'notes': []}
+    for d in sorted(glob.glob(os.path.join(root, '*_*'))):
+        tj = os.path.join(d, 'trains.json')
+        if not os.path.isfile(tj):
+            continue
+        rid = os.path.basename(d)
+        trains = json.load(open(tj))
+        sr, x = wavfile.read(os.path.join(wavdir, rid + '.wav'))
+        x = x.astype(float) / 32768
+        spans = [(p['start'], p['end']) for t in trains for p in t]
+        f, p_, rms = R.bed_psd(x, sr, spans)
+        lib['recordings'][rid] = {'kind': rid.split('_')[0], 'sr': int(sr), 'bed_f': f, 'bed_p': p_, 'bed_rms': rms}
+        tone = [p['tone_rms'] for t in trains for p in t if p['tone_rms'] > 0]
+        med = np.median(tone) if tone else 1.0
+        kept = 0
+        for ti, t in enumerate(trains):
+            for p in t:
+                rp = os.path.join(d, 'n_%02d_%02d' % (ti, p['idx']), 'recipe.npz')
+                if not os.path.isfile(rp):
+                    continue
+                good = p['score'] >= 0.7 and 0.04 <= p['dur'] <= 0.7 and 20 * np.log10(max(p['tone_rms'], 1e-9) / med) > -20
+                lib['notes'].append({'rid': rid, 'kind': rid.split('_')[0], 'train': ti, 'idx': p['idx'], 'ntrain': len(t), 'start': p['start'], 'end': p['end'],
+                                     'dur': p['dur'], 'score': p['score'], 'f0med': float(np.median(p['f0_hz'])), 'good': bool(good),
+                                     'recipe': G.load_recipe(rp)})
+                kept += good
+        print('%-22s %3d trains, %3d notes (%d good)' % (rid, len(trains), sum(len(t) for t in trains), kept))
+    pickle.dump(lib, open(out, 'wb'))
+    print('library: %d notes (%d good) from %d recordings' % (len(lib['notes']), sum(n['good'] for n in lib['notes']), len(lib['recordings'])))

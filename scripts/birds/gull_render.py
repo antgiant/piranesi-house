@@ -10,20 +10,36 @@ from scipy.io import wavfile
 from scipy.signal import welch
 
 
-def background(x, sr, spans, n, seed=7):
-    """Noise of n samples with the spectrum and level of x outside the given (start, end) spans (seconds)."""
+def bed_psd(x, sr, spans, quiet=0.2):
+    """The spectrum and level of the background of x: the quietest `quiet` share of the stretches outside the given (start, end) spans
+    (seconds). Taking only the quietest keeps the tails of calls, and calls the note finder missed, out of the background."""
     keep = np.ones(len(x), bool)
     for a, b in spans:
         keep[max(int((a - 0.03) * sr), 0):int((b + 0.08) * sr)] = False
-    seg = x[keep]
-    if len(seg) < sr // 4:                                    # no real gaps: a quiet floor 45 dB under the notes
+    blk = int(0.1 * sr)
+    nb = len(x) // blk
+    idx = [i for i in range(nb) if keep[i * blk:(i + 1) * blk].all()]
+    if len(idx) < 3:                                          # no real gaps: a quiet floor 45 dB under the notes
         seg = x * 10 ** (-45 / 20)
+    else:
+        en = np.array([np.mean(x[i * blk:(i + 1) * blk] ** 2) for i in idx])
+        pick = np.argsort(en)[:max(int(len(idx) * quiet), 2)]
+        seg = np.concatenate([x[idx[j] * blk:(idx[j] + 1) * blk] for j in sorted(pick)])
     f, p = welch(seg, sr, nperseg=2048)
+    return f, p, float(np.sqrt(np.mean(seg ** 2)))
+
+
+def bed_noise(f, p, rms, sr, n, seed=7):
+    """Noise of n samples with the given spectrum and rms."""
     amp = np.sqrt(np.interp(np.fft.rfftfreq(n, 1 / sr), f, p))
-    rng = np.random.default_rng(seed)
-    spec = amp * np.exp(2j * np.pi * rng.random(len(amp)))
+    spec = amp * np.exp(2j * np.pi * np.random.default_rng(seed).random(len(amp)))
     bed = np.fft.irfft(spec, n)
-    return bed * (np.sqrt(np.mean(seg ** 2)) / (np.sqrt(np.mean(bed ** 2)) + 1e-12))
+    return bed * (rms / (np.sqrt(np.mean(bed ** 2)) + 1e-12))
+
+
+def background(x, sr, spans, n, seed=7):
+    f, p, rms = bed_psd(x, sr, spans)
+    return bed_noise(f, p, rms, sr, n, seed)
 
 
 def render(rec, train_dir, train_index=0, pad=0.3, bed_gain=1.0):

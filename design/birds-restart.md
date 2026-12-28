@@ -154,6 +154,19 @@ garbled the species and missed file 4, a second pass on the intro and the end wi
   file 4); **C** the same with a two-voice middle part, 12 (all file 4); **D** long steady "yow", 27 (0.6 s, 1070 Hz, flat to rising, a wavy end; 26 from file 1). Typical synth scores: A 0.966, D 0.912, B 0.868, C 0.845.
   Open: "swoop and soar" (file 2) fell into A, so either the measurements cannot separate it or it is that falling note.
 
+## Xeno-canto works now (owner supplied an API key); the long call, first pass
+- **How:** API v3 only (`https://xeno-canto.org/api/3/recordings?query=...&key=KEY&per_page=500&page=N`, one request about every 1.2 s). The key is the owner's and lives only in a private file in the
+  scratchpad: never in the repository, a note or a log (it was pasted in chat once: the owner may wish to regenerate it). Query tags: `gen:Larus sp:argentatus type:"long call" q:A`; the `type` filter is loose (it matches
+  other words in the label), so filter the returned `type` field yourself. The download link in each record (`https://xeno-canto.org/ID/download`) worked without the key (a stereo WAV).
+- **Catalogue read:** 3,240 records (Larus q A and B, black-headed gull, Leucophaeus q A). Herring-gull group labels: call 1,576, flight call 835, song 340 (in gulls usually the long call), alarm call 259, nocturnal flight call 197,
+  begging call 93, long call 89, duet 32, short call 9, mew call 3, domination 8. No "choking" or "kek" label at all. The `also` field (background species) and `length` are how to find clean ones.
+- **Downloaded (scratchpad, not the repository; licences CC BY-NC-SA / BY-NC-ND):** 8 long call, 4 begging, 6 plain call (4 of them American Herring Gull, the owner's bird), 4 alarm, 4 flight call (2 American).
+- **Long call, first pass:** XC330973 (a herring gull, France) is clean: a train of notes about 0.2 s long every 0.34 s, each a rise then a hooked fall. The existing note model rebuilt 14 notes at a median look score of 0.864 (0.825 to 0.896), no failures;
+  the rebuilt train placed at the real note times looks like the real one in shape. **Problem:** the note finder (`find_calls` with train settings: min_dur 0.06, max_dur 0.6, min_gap 0.02, bridge 0.012) missed three or four quiet notes
+  (2.1 to 2.85 s) and lower thresholds fail because a steady background (lines at about 1.2, 2.5, 3.5 kHz) joins everything into one long segment. Needs an onset-based finder that ignores the constant background
+  (for example subtract a slow running minimum from the envelope, or use spectral flux).
+- **Next:** onset-based note finder; a long-call grammar (note count, period, a first slower part, notes getting shorter?, a final slower part); then the other kinds.
+
 ## Ideas for the second attempt
 - Start from ONE clean bird and one call type and make the spectrogram match (look score above 0.9), then widen. Use the four clean recordings (m1 to m4) as the test set from the start.
 - Model what the real calls show: a call as a few notes, each with a pitch contour that may step, a loudness contour that holds then drops, a rough or clean voice (a noise-dominated squeal needs a noise source, not harmonics plus noise), an optional second voice, no added flutter.

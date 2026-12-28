@@ -18,24 +18,26 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gull_resynth as G
 
 
-def find_calls(x, sr):
+def find_calls(x, sr, min_dur=0.25, max_dur=1.5, min_gap=0.25, bridge=0.1, thresh=0.05):
+    """Isolated calls. For a train of notes (a long call) use min_dur 0.06, max_dur 0.6, min_gap 0.02, bridge 0.012."""
     sos = butter(4, [600, 6000], 'bp', fs=sr, output='sos')
     e = np.abs(sosfilt(sos, x))
     h = int(0.005 * sr)
     dt = h / sr
     env = np.sqrt(np.convolve(e ** 2, np.ones(h) / h, 'same'))[::h]
-    on = env > 0.05 * np.percentile(env, 99)
+    on = env > thresh * np.percentile(env, 99)
+    nb = max(int(round(bridge / dt)), 1)
     segs, i = [], 0
     while i < len(on):
         if on[i]:
             j = i
-            while j < len(on) and (on[j] or on[j:j + 20].any()):
+            while j < len(on) and (on[j] or on[j:j + nb].any()):
                 j += 1
             segs.append((i * dt - 0.01, j * dt))
             i = j
         else:
             i += 1
-    segs = [s for s in segs if 0.25 < s[1] - s[0] < 1.5]
+    segs = [s for s in segs if min_dur < s[1] - s[0] < max_dur]
     out = []
     for a, b in segs:
         i0, i1 = int(max(a, 0) / dt), int(b / dt) + 1
@@ -44,7 +46,7 @@ def find_calls(x, sr):
         out.append(((i0 + ok[0]) * dt - dt, (i0 + ok[-1]) * dt + dt))
     total = len(x) / sr
     return [s for k, s in enumerate(out) if s[0] > 0.5 and s[1] < total - 0.5
-            and (k == 0 or s[0] - out[k - 1][1] > 0.25) and (k == len(out) - 1 or out[k + 1][0] - s[1] > 0.25)]
+            and (k == 0 or s[0] - out[k - 1][1] > min_gap) and (k == len(out) - 1 or out[k + 1][0] - s[1] > min_gap)]
 
 
 if __name__ == '__main__':

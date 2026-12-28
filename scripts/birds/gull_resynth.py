@@ -50,6 +50,36 @@ def para(m, i):
     return i + p, np.exp(b - 0.25 * (a - c) * p)
 
 
+def synth_recipe(R, seed=2):
+    """Rebuild a note from its recipe alone (no recording). Same arithmetic as the synthesis in main()."""
+    sr, n = R['sr'], R['n']
+    t, f0s, H, RH = (np.asarray(R[k], float) for k in ('t', 'f0s', 'H', 'RH'))
+    E2, cent = np.asarray(R['E2'], float), np.asarray(R['cent'], float)
+    tt = np.arange(n) / sr
+    F0 = np.interp(tt, t, f0s)
+    ph = 2 * np.pi * np.cumsum(F0) / sr
+    y = np.zeros(n)
+    for k in range(1, H.shape[0] + 1):
+        y += np.interp(tt, t, H[k - 1]) * 2 * (k * F0 < sr / 2) * np.sin(k * ph + 0.3 * k)
+    for m in range(RH.shape[0]):
+        y += np.interp(tt, t, RH[m]) * 2 * ((m + 0.5) * F0 < sr / 2) * np.sin((m + 0.5) * ph + 0.7 * (m + 1))
+    nfr = E2.shape[1]
+    t2 = (NF2 / 2 + np.arange(nfr) * HOP2) / sr                  # centres of the fine analysis frames
+    gt, gdb = np.asarray(R['gain_t'], float), np.asarray(R['gain_db'], float)
+    inside = (t2 >= R['gain_on'] - 1e-9) & (t2 <= R['gain_off'] + 1e-9)
+    gain = np.where(inside, 10 ** (np.interp(t2, gt, gdb) / 20), 0.0)
+    y = y * np.interp(tt, t2, gain)
+    g = np.random.default_rng(seed).standard_normal(n)
+    f2, _, Gn = stft(g, sr, window='hann', nperseg=NF2, noverlap=NF2 - HOP2, boundary=None, padded=False)
+    rms_g = np.sqrt(np.mean(np.abs(Gn) ** 2))
+    for j in range(min(Gn.shape[1], nfr)):
+        Gn[:, j] *= np.interp(np.log(np.maximum(f2, 1)), np.log(cent), E2[:, j], left=0, right=0) / rms_g * NOISE
+    _, nz = istft(Gn, sr, window='hann', nperseg=NF2, noverlap=NF2 - HOP2, boundary=False)
+    nz = np.pad(nz, (0, max(0, n - len(nz))))[:n]
+    gate = np.clip((tt - R['cs']) / 0.002, 0, 1) * np.clip((R['ce'] + 0.03 - tt) / 0.004, 0, 1)
+    return (y + nz) * gate * R['lvl']
+
+
 def main(rec, T0, T1, CS, CE, out, return_params=False):
     sr, x = wavfile.read(rec)
     x = x.astype(float) / 32768 if x.dtype == np.int16 else x.astype(float)
@@ -337,6 +367,12 @@ def main(rec, T0, T1, CS, CE, out, return_params=False):
     print('level correction %.2f' % lvl)
     y *= lvl
 
+    # ---- the recipe: everything the synthesis used, so the note can be rebuilt without the recording (see synth_recipe)
+    gk_t = [float(t2[j]) for j in gk]
+    RCP = {'sr': int(sr), 'n': int(n), 'cs': float(CS - T0), 'ce': float(CE - T0), 'lvl': float(lvl),
+           't': t, 'f0s': f0s, 'H': H, 'RH': RH, 'gain_t': np.array(gk_t), 'gain_db': gdb[gk], 'gain_on': float(t2[j_on]), 'gain_off': float(t2[j_off]),
+           'cent': cent, 'E2': E2}
+
     # ---- look score and a contact sheet
     _, _, Zb = spec(y)
     m = min(Z.shape[1], Zb.shape[1])
@@ -369,6 +405,7 @@ def main(rec, T0, T1, CS, CE, out, return_params=False):
              'level_t': [float(t2[j] - t[on]) for j in gk], 'level_db': [float(gdb[j]) for j in gk],
              'second_voice_share': float(np.mean(R[on:off + 1])),
              'noise_rms': float(np.sqrt(np.mean(nz ** 2))), 'tone_rms': float(np.sqrt(np.mean((y - nz) ** 2)))}
+        P['recipe'] = RCP
         return score, P
     return score
 

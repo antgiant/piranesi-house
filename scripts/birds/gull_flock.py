@@ -48,6 +48,11 @@ def norms(lib, rng):
     return out
 
 
+def highpass(y, fc):
+    """A gull's lowest line is its fundamental (750 Hz and up), so below about 450 Hz in a call there is only wind and handling noise from the microphone."""
+    return sosfilt(butter(2, fc, 'hp', fs=SR, output='sos'), y)
+
+
 def lowpass(y, fc):
     fc = min(fc, SR * 0.45)
     return sosfilt(butter(2, fc, 'lp', fs=SR, output='sos'), y)
@@ -60,7 +65,7 @@ def place(buf, y, t0, x, yv, vx, vy, gain, rng, near_only=False):
     if abs(vr) > 0.5:                                            # Doppler: resample by c/(c+vr)
         r = 343.0 / (343.0 + vr)
         y = np.interp(np.arange(0, len(y) - 1, r), np.arange(len(y)), y)
-    y = lowpass(y, 14000.0 / (1.0 + d / 40.0)) * gain / (1.0 + d / 6.0)
+    y = lowpass(highpass(y, 450.0), 14000.0 / (1.0 + d / 40.0)) * gain / (1.0 + d / 6.0)
     p = x / d                                                    # pan position, -1 left .. +1 right
     gl, gr = np.cos((p + 1) * np.pi / 4), np.sin((p + 1) * np.pi / 4)
     sh = int(abs(p) * 0.0006 * SR)                               # interaural delay: the far ear hears it later
@@ -169,7 +174,7 @@ def mix(lib, birds, events, dur, rng, bed_rid, reverb=False):
     out = near + far
     b = lib['recordings'][bed_rid]
     bed = np.stack([R.bed_noise(b['bed_f'], b['bed_p'], b['bed_rms'], SR, n, seed=int(rng.integers(1, 10 ** 6))) for _ in range(2)])
-    out += bed * 0.8
+    out += np.stack([highpass(bed[c], 250.0) for c in range(2)]) * 0.8        # the background keeps its hiss and murmur but not the microphone's wind rumble
     out = out[:, :int((dur + 4) * SR)]
     pk = np.abs(out).max()
     return out * (0.9 / pk)
@@ -191,7 +196,7 @@ def solo(lib, rid, seed, bout, dist=8.0, moving=None, want=None, smooth=True):
         place(buf, y, 0.6, 0.3 * dist, dist, 0.0, 0.0, 1.0, rng)
     b = lib['recordings'][rid]
     for c in range(2):
-        buf[c] += R.bed_noise(b['bed_f'], b['bed_p'], b['bed_rms'], SR, n, seed=seed + c) * 0.8
+        buf[c] += highpass(R.bed_noise(b['bed_f'], b['bed_p'], b['bed_rms'], SR, n, seed=seed + c), 250.0) * 0.8
     return buf * (0.8 / np.abs(buf).max()), kind, len(notes)
 
 

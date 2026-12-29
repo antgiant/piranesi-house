@@ -36,10 +36,15 @@ if __name__ == '__main__':
                 rp = os.path.join(d, 'n_%02d_%02d' % (ti, p['idx']), 'recipe.npz')
                 if not os.path.isfile(rp):
                     continue
-                good = p['score'] >= 0.7 and 0.04 <= p['dur'] <= 0.7 and 20 * np.log10(max(p['tone_rms'], 1e-9) / med) > -20
+                y = G.synth_recipe(G.load_recipe(rp))                          # wind on the microphone: rumble below 500 Hz, or more noise than tone
+                sp = np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2
+                lf = float(sp[np.fft.rfftfreq(len(y), 1 / sr) < 500].sum() / (sp.sum() + 1e-12))
+                nt = p['noise_rms'] / max(p['tone_rms'], 1e-9)
+                wind = lf > 0.10 or nt > 2.0
+                good = p['score'] >= 0.7 and 0.04 <= p['dur'] <= 0.7 and 20 * np.log10(max(p['tone_rms'], 1e-9) / med) > -20 and not wind
                 lib['notes'].append({'rid': rid, 'kind': rid.split('_')[0], 'train': ti, 'idx': p['idx'], 'ntrain': len(t), 'start': p['start'], 'end': p['end'],
                                      'dur': p['dur'], 'score': p['score'], 'f0med': float(np.median(p['f0_hz'])), 'good': bool(good),
-                                     'tone_db': float(20 * np.log10(max(p['tone_rms'], 1e-9) / med)), 'cluster': cl.get((rid, p['idx'])),
+                                     'tone_db': float(20 * np.log10(max(p['tone_rms'], 1e-9) / med)), 'cluster': cl.get((rid, p['idx'])), 'lf': lf, 'nt': float(nt), 'wind': bool(wind),
                                      'recipe': G.load_recipe(rp)})
                 kept += good
         print('%-22s %3d trains, %3d notes (%d good)' % (rid, len(trains), sum(len(t) for t in trains), kept))

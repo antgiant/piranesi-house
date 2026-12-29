@@ -204,6 +204,13 @@ if __name__ == '__main__':
     seed = int(sys.argv[3]) if len(sys.argv) > 3 else 1
     os.makedirs(out, exist_ok=True)
     lib = pickle.load(open(libp, 'rb'))
+    ngood = {}
+    for n in lib['notes']:
+        if n['good']:
+            ngood[n['rid']] = ngood.get(n['rid'], 0) + 1
+    for k in POOL:                                                # a voice needs at least 8 good notes (wind-heavy recordings lose most of theirs)
+        POOL[k] = [r for r in POOL[k] if ngood.get(r, 0) >= 8]
+        print('voices for %-7s %s' % (k, [(r, ngood[r]) for r in POOL[k]]))
     info = {}
     jobs = [('beach_flock_1', 'beach', 60, dict(n_near=12, n_mid=20, n_far=40, arousal_bursts=4)),
             ('beach_flock_2', 'beach', 45, dict(n_near=8, n_mid=14, n_far=30, arousal_bursts=2)),

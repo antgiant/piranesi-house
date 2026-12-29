@@ -10,7 +10,7 @@ Model, in plain words:
     excitement; every call raises the excitement of birds near it for a few seconds (so one call sets off a chain);
   * a call is a short bout of notes from gull_generate.plan; it is rendered dry, then placed: level falls as 1/(1 + d/6), a low-pass closes with distance
     (air absorption), a Doppler change for a moving bird, equal-power stereo pan with up to 0.6 ms between the ears;
-  * birds far away (over 60 m) are summed and smeared with a 1.2 s noise tail: the "bed of far ones";
+  * birds far away (over 60 m) get only distance (level and a closing high-cut): no reverb (a noise-tail version rang like a spring reverb and was removed);
   * a continuous background (the quietest stretches of a real colony recording) sits under everything.
 Not modelled: wing sounds (no clean recordings; synthetic ones were rejected earlier), echoes off buildings, wind."""
 import json, os, pickle, sys, zlib
@@ -137,7 +137,7 @@ def simulate(lib, mode, dur, seed, n_near, n_mid, n_far, centre=None, speed=0.0,
     return birds, events, A, ts, rng
 
 
-def mix(lib, birds, events, dur, rng, bed_rid):
+def mix(lib, birds, events, dur, rng, bed_rid, reverb=False):
     n = int((dur + 12) * SR)
     near = np.zeros((2, n)); far = np.zeros((2, n))
     for e in events:
@@ -145,11 +145,12 @@ def mix(lib, birds, events, dur, rng, bed_rid):
         t = e['t']
         x, y = b['x'] + b['vx'] * (t + e['dur'] / 2), b['y'] + b['vy'] * (t + e['dur'] / 2)
         place(far if b['far'] else near, e['y'], t, x, y, b['vx'], b['vy'], b['lvl'], rng)
-    k = int(1.2 * SR)                                             # the far ones: smeared by a noise tail, not heard as individuals
-    ir = rng.standard_normal(k) * np.exp(-np.arange(k) / (0.35 * SR))
-    ir[0] = 1.0
-    far = np.stack([fftconvolve(far[c], ir * 0.5)[:n] for c in range(2)])
-    out = near + far * 1.6
+    if reverb:                                                    # off by default: a noise tail on many calls rings like a spring reverb
+        k = int(1.2 * SR)
+        ir = rng.standard_normal(k) * np.exp(-np.arange(k) / (0.35 * SR))
+        ir[0] = 1.0
+        far = np.stack([fftconvolve(far[c], ir * 0.5)[:n] for c in range(2)]) * 1.6
+    out = near + far
     b = lib['recordings'][bed_rid]
     bed = np.stack([R.bed_noise(b['bed_f'], b['bed_p'], b['bed_rms'], SR, n, seed=int(rng.integers(1, 10 ** 6))) for _ in range(2)])
     out += bed * 0.8

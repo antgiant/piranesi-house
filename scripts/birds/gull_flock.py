@@ -22,13 +22,16 @@ import gull_generate as GEN, gull_resynth as G, gull_render as R
 
 SR = 44100
 POOL = {  # voices by call kind: recordings with enough good notes
+    'yow': ['alarm_OWN1', 'alarm_OWN4', 'alarm_OWN3'],        # the owner's recordings, notes of groups B, C, D (cluster 0, 1, 2)
+    'kek': ['alarm_OWN3', 'alarm_OWN2'],                      # group A (cluster 3): the short falling note
     'long': ['long_XC330973', 'long_XC412743', 'long_XC412742', 'long_XC1173241', 'long_XC327084', 'long_XC412745'],
     'mew': ['mew_XC112581', 'mew_XC112582', 'mew_XC1150087', 'mew_XC1005243'],
     'alarm': ['alarm_OWN1', 'alarm_OWN2', 'alarm_OWN3', 'alarm_OWN4', 'alarm_XC804195', 'alarm_XC804205', 'alarm_XC1002938'],
     'beg': ['beg_XC436943', 'beg_XC845875', 'beg_XC951767'],
     'flight': ['flight_XC289797', 'flight_XC636548'],
 }
-BOUT = {'long': None, 'mew': (1, 4), 'alarm': (2, 7), 'beg': (2, 5), 'flight': (2, 6)}
+WANT = {'yow': lambda n: n.get('cluster') in (0, 1, 2), 'kek': lambda n: n.get('cluster') == 3}
+BOUT = {'yow': (1, 4), 'kek': (2, 8), 'long': None, 'mew': (1, 4), 'alarm': (2, 7), 'beg': (2, 5), 'flight': (2, 6)}
 
 
 def norms(lib, rng):
@@ -68,6 +71,14 @@ def place(buf, y, t0, x, yv, vx, vy, gain, rng, near_only=False):
             buf[ch, kk:kk + len(y)] += y * g
 
 
+MIX = {  # relative weights of the call kinds, by situation (before excitement is applied)
+    'flying': {'yow': 0.25, 'beg': 0.22, 'flight': 0.18, 'kek': 0.12, 'mew': 0.18, 'alarm': 0.05},
+    'nesting': {'yow': 0.20, 'beg': 0.12, 'kek': 0.10, 'mew': 0.30, 'long': 0.14, 'alarm': 0.14},
+    'beach': {'yow': 0.28, 'beg': 0.30, 'kek': 0.10, 'mew': 0.20, 'long': 0.05, 'flight': 0.05, 'alarm': 0.02},
+    'juvenile': {'beg': 0.62, 'yow': 0.20, 'mew': 0.18},
+}
+
+
 def simulate(lib, mode, dur, seed, n_near, n_mid, n_far, centre=None, speed=0.0, arousal_bursts=3):
     rng = np.random.default_rng(seed)
     nm = norms(lib, rng)
@@ -93,9 +104,13 @@ def simulate(lib, mode, dur, seed, n_near, n_mid, n_far, centre=None, speed=0.0,
         birds.append(bird(28, 70, moving=(mode == 'flying')))
     for _ in range(n_far):
         birds.append(bird(90, 420, moving=(mode == 'flying')))
+    near_birds = [b for b in birds if not b['far']]
     if mode == 'nesting':                                         # a few chicks near the nests
-        for b in rng.choice([b for b in birds if not b['far']], min(5, n_near + n_mid), replace=False):
+        for b in rng.choice(near_birds, min(5, len(near_birds)), replace=False):
             b['role'] = 'chick'
+    if mode in ('beach', 'flying'):                               # juveniles still begging from adults: about a third of the birds you can hear
+        for b in rng.choice(near_birds, int(len(near_birds) * (0.35 if mode == 'beach' else 0.25)), replace=False):
+            b['role'] = 'juvenile'
     # arousal: a slow wander plus bursts that decay over 6 s (a disturbance)
     dt = 0.1
     ts = np.arange(0, dur, dt)
@@ -110,20 +125,21 @@ def simulate(lib, mode, dur, seed, n_near, n_mid, n_far, centre=None, speed=0.0,
         for bi, b in enumerate(birds):
             if t < b['busy']:
                 continue
+            ex = 0.6 + 1.2 * A[i]                                  # excitement: more yow, begging, alarm and long calls
             if b['role'] == 'chick':
                 kind, rate = 'beg', 0.25 + 0.6 * A[i]
             else:
-                rate = b['base'] * (0.25 + 1.5 * A[i]) * (1.0 + b['exc'])
-                u = rng.random()
-                if mode == 'flying':
-                    kind = 'flight' if u < 0.66 else ('mew' if u < 0.9 else 'alarm')
-                else:
-                    pa = 0.04 + 0.5 * max(A[i] - 0.5, 0)
-                    kind = 'long' if u < 0.10 else ('alarm' if u < 0.10 + pa else 'mew')
+                rate = b['base'] * (0.25 + 1.5 * A[i]) * (1.0 + b['exc']) * (1.6 if b['role'] == 'juvenile' else 1.0)
+                wts = dict(MIX['juvenile' if b['role'] == 'juvenile' else mode])
+                for k in ('yow', 'beg', 'alarm', 'long'):
+                    if k in wts:
+                        wts[k] *= ex
+                ks = list(wts)
+                pr = np.array([wts[k] for k in ks]); kind = ks[rng.choice(len(ks), p=pr / pr.sum())]
             if rng.random() > 1 - np.exp(-rate * dt):
                 continue
             rid = b['voices'][kind]
-            ps = GEN.plan(lib, rid, rng, bout=BOUT[kind])
+            ps = GEN.plan(lib, rid, rng, bout=BOUT[kind], want=WANT.get(kind))
             kind_, onsets, notes = ps
             sr, y = GEN.render(lib, rid, onsets, notes, rng, tail=0.3, lead=0.05, bed=False)
             y = y * nm.get(rid, 1.0)
@@ -159,19 +175,19 @@ def mix(lib, birds, events, dur, rng, bed_rid, reverb=False):
     return out * (0.9 / pk)
 
 
-def solo(lib, rid, seed, bout, dist=8.0, moving=None):
+def solo(lib, rid, seed, bout, dist=8.0, moving=None, want=None, smooth=True):
     """One bird. moving = (x0, y0, vx): a fly-past, each note placed where the bird is at that moment (slowed 3x so it takes a few seconds)."""
     rng = np.random.default_rng(seed)
-    kind, onsets, notes = GEN.plan(lib, rid, rng, bout=bout)
+    kind, onsets, notes = GEN.plan(lib, rid, rng, bout=bout, want=want, smooth=smooth)
     n = int((onsets[-1] * (3 if moving else 1) + 5) * SR)
     buf = np.zeros((2, n))
     if moving:
         for on, nt in zip(onsets, notes):
-            sr, y = GEN.render(lib, rid, [0.0], [nt], rng, tail=0.2, lead=0.05, bed=False)
+            sr, y = GEN.render(lib, rid, [0.0], [nt], rng, tail=0.2, lead=0.05, bed=False, smooth=smooth)
             t = 0.6 + on * 3.0
             place(buf, y, t, moving[0] + moving[2] * t, moving[1], moving[2], 0.0, 1.0, rng)
     else:
-        sr, y = GEN.render(lib, rid, onsets, notes, rng, tail=0.5, lead=0.4, bed=False)
+        sr, y = GEN.render(lib, rid, onsets, notes, rng, tail=0.5, lead=0.4, bed=False, smooth=smooth)
         place(buf, y, 0.6, 0.3 * dist, dist, 0.0, 0.0, 1.0, rng)
     b = lib['recordings'][rid]
     for c in range(2):
@@ -189,13 +205,14 @@ if __name__ == '__main__':
     os.makedirs(out, exist_ok=True)
     lib = pickle.load(open(libp, 'rb'))
     info = {}
-    jobs = [('flock_flying_1', 'flying', 42, dict(n_near=10, n_mid=8, n_far=10, centre=(-150.0, 30.0), speed=7.5)),
+    jobs = [('beach_flock_1', 'beach', 60, dict(n_near=12, n_mid=20, n_far=40, arousal_bursts=4)),
+            ('beach_flock_2', 'beach', 45, dict(n_near=8, n_mid=14, n_far=30, arousal_bursts=2)),
+            ('flock_flying_1', 'flying', 42, dict(n_near=10, n_mid=8, n_far=10, centre=(-150.0, 30.0), speed=7.5)),
             ('flock_flying_2', 'flying', 30, dict(n_near=6, n_mid=6, n_far=6, centre=(160.0, 55.0), speed=-9.0)),
-            ('flock_nesting_1', 'nesting', 60, dict(n_near=8, n_mid=18, n_far=60)),
-            ('flock_nesting_2', 'nesting', 45, dict(n_near=5, n_mid=10, n_far=40, arousal_bursts=1))]
+            ('flock_nesting_1', 'nesting', 60, dict(n_near=8, n_mid=18, n_far=60))]
     for name, mode, dur, kw in jobs:
         birds, events, A, ts, rng = simulate(lib, mode, dur, seed + zlib.crc32(name.encode()) % 1000, **kw)
-        bed = 'mew_XC1150087' if mode == 'nesting' else 'flight_XC289797'
+        bed = 'mew_XC1150087' if mode in ('nesting', 'beach') else 'flight_XC289797'
         y = mix(lib, birds, events, dur, rng, bed)
         write(os.path.join(out, name + '.wav'), y)
         cnt = {}
@@ -204,12 +221,18 @@ if __name__ == '__main__':
         info[name] = {'mode': mode, 'seconds': dur, 'birds': len(birds), 'events': len(events), 'by_kind': cnt}
         print(name, info[name], flush=True)
     solos = [('solo_long_call_A', 'long_XC412743', 11, None, None), ('solo_long_call_B', 'long_XC330973', 12, None, None),
-             ('solo_yow', 'alarm_OWN4', 13, (3, 5), None), ('solo_kek_kek', 'alarm_OWN3', 14, (5, 8), None),
-             ('solo_mew', 'mew_XC112582', 15, (4, 8), None), ('solo_begging', 'beg_XC845875', 16, (4, 7), None),
-             ('solo_single_call', 'alarm_OWN4', 17, (1, 1), None), ('solo_flyby_calls', 'flight_XC289797', 18, (5, 9), (-90.0, 16.0, 9.0))]
+             ('solo_yow', 'alarm_OWN4', 13, (3, 5), None), ('solo_single_call', 'alarm_OWN4', 17, (1, 1), None),
+             ('solo_kek_run', 'alarm_OWN3', 14, (6, 10), None), ('solo_mew', 'mew_XC112582', 15, (6, 10), None),
+             ('solo_begging', 'beg_XC845875', 16, (4, 7), None), ('solo_flyby_calls', 'flight_XC289797', 18, (5, 9), (-90.0, 16.0, 9.0))]
     for name, rid, sd, bout, mv in solos:
-        buf, kind, nn = solo(lib, rid, sd, bout, moving=mv)
+        buf, kind, nn = solo(lib, rid, sd, bout, moving=mv, want=WANT.get('kek') if name == 'solo_kek_run' else (WANT.get('yow') if name in ('solo_yow', 'solo_single_call') else None))
         write(os.path.join(out, name + '.wav'), buf)
         info[name] = {'voice': rid, 'notes': nn}
         print(name, info[name], flush=True)
+    for tag, sm in (('before', False), ('after', True)):          # the same rapid-fire runs made the old way and the new way
+        for nm, rid, sd, bout, want in (('rapid_kek', 'alarm_OWN3', 31, (8, 12), WANT['kek']), ('rapid_flight', 'flight_XC289797', 32, (8, 12), None), ('rapid_mew', 'mew_XC112582', 33, (8, 12), None)):
+            buf, kind, nn = solo(lib, rid, sd, bout, want=want, smooth=sm)
+            write(os.path.join(out, '%s_%s.wav' % (nm, tag)), buf)
+            info['%s_%s' % (nm, tag)] = {'voice': rid, 'notes': nn}
+            print(nm, tag, info['%s_%s' % (nm, tag)], flush=True)
     json.dump(info, open(os.path.join(out, 'info.json'), 'w'), indent=1)

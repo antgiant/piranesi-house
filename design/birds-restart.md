@@ -205,6 +205,15 @@ garbled the species and missed file 4, a second pass on the intro and the end wi
   Ways to shrink further, not measured: share one noise envelope per recording instead of one per note (the noise envelope is the largest part), keep only recipes at the centre of each cluster of notes (prototypes with jitter), store the harmonic shape as low-rank factors.
 - **Not done:** a TypeScript port; a JS speed check (a note synthesised on demand against pre-rendered); per-kind selection of the best 40 to 60 notes; ear-checking the flocks (only checked by density, spectrograms and stereo placement).
 
+## Owner feedback on the flocks: beach flocks have far more begging and yow; the rapid-fire calls sound artificial
+- **Mix.** A beach flock is mostly begging and yow. `gull_flock.py` now has a beach mode and per-mode call weights (beach: begging 0.30, yow 0.28, mew 0.20, kek 0.10, long 0.05, flight 0.05, alarm 0.02; excitement multiplies yow, begging, alarm, long); about a third of the birds you can hear are juveniles
+  that beg (62% of their calls). **Yow and kek are separate kinds** taken from the owner's recordings by the groups found from their measurements (cluster 0, 1, 2 = yow: OWN1 18 notes, OWN4 44, OWN3 5; cluster 3 = kek: OWN3 41, OWN2 11): `gull_library.py` takes an optional CLUSTERS.json and writes `cluster` and `tone_db` on each note.
+  First beach flock: 570 calls, 229 begging, 154 yow.
+- **Rapid-fire runs sounded artificial because each note was drawn at random and pitch, level and timing each jumped on their own.** Real runs are smooth. Now each note is drawn with weights by closeness to the previous one (length, pitch, loudness), pitch and level drift as a slow autoregressive wobble plus a per-performance offset, timing wobble is autoregressive. Measured step between neighbouring notes (pitch / length / level):
+  mew real 6.2% / 28% / 1.8 dB, old method 11.5% / 36% / 3.3 dB, new 6.9% / 23% / 2.1 dB; kek real 6.3% / 11% / 1.4 dB, old 6.8% / 10% / 2.1 dB, new 4.9% / 8% / 1.3 dB (slightly too smooth); the flight-call recording is a flock of overlapping birds, so its "real" jumps (15% / 54% / 11.9 dB) are not one bird's and the new method is deliberately smoother than it.
+  `gull_generate.plan/render` take `smooth=False` for the old behaviour (before-and-after clips on the review page).
+- **No reverb** in the flock mix (the far-bird noise tail rang like a spring reverb); `mix(..., reverb=True)` brings it back.
+
 ## Ideas for the second attempt
 - Start from ONE clean bird and one call type and make the spectrogram match (look score above 0.9), then widen. Use the four clean recordings (m1 to m4) as the test set from the start.
 - Model what the real calls show: a call as a few notes, each with a pitch contour that may step, a loudness contour that holds then drops, a rough or clean voice (a noise-dominated squeal needs a noise source, not harmonics plus noise), an optional second voice, no added flutter.

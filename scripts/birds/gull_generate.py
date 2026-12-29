@@ -18,7 +18,7 @@ def trains_of(lib, rid):
     return [sorted(v, key=lambda n: n['idx']) for k, v in sorted(out.items())]
 
 
-def plan(lib, rid, rng):
+def plan(lib, rid, rng, bout=None):
     """Onset times and the notes to use. Timing follows a real train of this recording (smoothed, jittered); notes are re-drawn."""
     kind = lib['recordings'][rid]['kind']
     trains = trains_of(lib, rid)
@@ -35,7 +35,8 @@ def plan(lib, rid, rng):
             ioi = sm * np.exp(rng.normal(0, 0.05, len(sm)))
     else:                                               # a bout: a stretch of consecutive real notes, their gaps capped and jittered
         seq = sorted((n for t in trains for n in t), key=lambda n: n['start'])
-        L = int(min(len(seq), rng.integers(6, 18)))
+        lo, hi = bout if bout else (6, 17)
+        L = int(min(len(seq), rng.integers(lo, hi + 1)))
         i0 = int(rng.integers(0, len(seq) - L + 1))
         starts = np.array([n['start'] for n in seq[i0:i0 + L]])
         ioi = np.clip(np.diff(starts), 0.05, 2.5) * np.exp(rng.normal(0, 0.08, L - 1))
@@ -52,7 +53,7 @@ def plan(lib, rid, rng):
     return kind, onsets, chosen
 
 
-def render(lib, rid, onsets, notes, rng, tail=0.6, lead=0.4):
+def render(lib, rid, onsets, notes, rng, tail=0.6, lead=0.4, bed=True):
     sr = lib['recordings'][rid]['sr']
     y = np.zeros(int((onsets[-1] + lead + tail + 0.8) * sr))
     for on, nt in zip(onsets, notes):
@@ -63,8 +64,9 @@ def render(lib, rid, onsets, notes, rng, tail=0.6, lead=0.4):
         k = int((on + lead - r['cs']) * sr)
         if k >= 0 and k + len(s) <= len(y):
             y[k:k + len(s)] += s
-    b = lib['recordings'][rid]
-    y += R.bed_noise(b['bed_f'], b['bed_p'], b['bed_rms'], sr, len(y), seed=int(rng.integers(1, 10 ** 6)))
+    if bed:
+        b = lib['recordings'][rid]
+        y += R.bed_noise(b['bed_f'], b['bed_p'], b['bed_rms'], sr, len(y), seed=int(rng.integers(1, 10 ** 6)))
     return sr, y
 
 

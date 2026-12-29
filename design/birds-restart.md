@@ -192,6 +192,19 @@ garbled the species and missed file 4, a second pass on the intro and the end wi
 - **The review page** (private artifact "Gull call review", 19 recordings, each: real excerpt, rebuilt, two new calls, with spectrograms) is the thing to listen to. Source clips are Xeno-canto (CC BY-NC-SA / BY-NC-ND) and Macaulay: private review only.
 - **To redo after a lost container:** re-attach the six screen recordings; Xeno-canto via API v3 with the owner's key (environment secret preferred); then `gull_train.py` per recording, `gull_library.py`, `gull_generate.py`.
 
+## Flocks, solos and what it would cost to ship (owner: "these might be good enough")
+- **`gull_flock.py`:** individual birds (place, moving or not, role adult or chick, one recording of each call kind as its voice), a colony arousal that wanders and has bursts (6 s decay), excitement that a call gives to the birds near it
+  (2.5 s decay), calls as short bouts from the generator (mew 1 to 4 notes, flight 2 to 6, alarm 2 to 7, begging 2 to 5, long call whole), then the environment: level 1/(1+d/6), a closing low-pass (14 kHz over 1+d/40), Doppler for a moving bird,
+  equal-power pan with up to 0.6 ms between the ears; birds over 60 m summed and smeared with a 1.2 s noise tail; a bed from a real recording's quiet stretches. Four flocks (two on the wing, two nesting colonies) and eight solos written to a review page.
+- **Density check against the owner's measurement of XC599932 (90 to 220 call starts a minute):** audible (near and mid) birds gave 231 a minute in the busy colony, 104 in the calm one, 99 in a flying flock. Someone is calling about 100% of the time against a real 50 to 75%: a little too dense.
+- **Size of shipping it (measured with `gull_pack.py` on 80 random good notes; the decode is checked against the uncompressed synthesis, "look" = blurred spectrogram correlation):**
+  level 1: 3.1 KB a note gzipped, look 0.997; level 2: 1.66 KB, look 0.993; level 3: 0.71 KB, look 0.967 (worst 0.893), level within 0.5 dB. The uncompressed recipe is 79 KB a note, so the library as it is (673 good notes) is 53 MB: not shippable.
+  Budget (`check-budget.mjs`, gzipped): JS 170 KB, total 230 KB, one file 150 KB. Now JS 134.3 KB, total 172.2 KB: headroom 35.7 KB of JS, 57.8 KB overall.
+  For comparison, the bird code removed earlier cost about 14 KB of gzipped source plus a 40 KB library for ten voices of two calls.
+  At level 3: 40 notes = 28 KB, 60 = 43 KB, 80 = 57 KB (all of the headroom). Code to write (decoder, additive and noise synthesis with an FFT, grammar, flock simulation, placement): estimated 12 to 18 KB gzipped, NOT yet written.
+  Ways to shrink further, not measured: share one noise envelope per recording instead of one per note (the noise envelope is the largest part), keep only recipes at the centre of each cluster of notes (prototypes with jitter), store the harmonic shape as low-rank factors.
+- **Not done:** a TypeScript port; a JS speed check (a note synthesised on demand against pre-rendered); per-kind selection of the best 40 to 60 notes; ear-checking the flocks (only checked by density, spectrograms and stereo placement).
+
 ## Ideas for the second attempt
 - Start from ONE clean bird and one call type and make the spectrogram match (look score above 0.9), then widen. Use the four clean recordings (m1 to m4) as the test set from the start.
 - Model what the real calls show: a call as a few notes, each with a pitch contour that may step, a loudness contour that holds then drops, a rough or clean voice (a noise-dominated squeal needs a noise source, not harmonics plus noise), an optional second voice, no added flutter.

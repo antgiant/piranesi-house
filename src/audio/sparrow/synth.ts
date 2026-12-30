@@ -92,43 +92,60 @@ export function eating(r: Rnd, pitch = 1): Float32Array {
   const c: Contour = [[0, 4300 * k], [0.4 * d, 2300 * k], [0.55 * d, 2000 * k], [0.78 * d, 2900 * k * U(r, 0.95, 1.05)], [d, 2300 * k]];
   return tone(d, c, { amp: [[0, 1], [0.45 * d, 0.9], [0.6 * d, 0.35], [d, 0.3]], h2: 0.5, h3: 0.25 }, r);
 }
-/** The scold: a harsh, low, raspy buzz (noise with a fast rattle) ending in sharp clipped tit notes. */
-export function chur(r: Rnd, pitch = 1): Float32Array {
-  const dur = U(r, 0.22, 0.42), tits = 2 + Math.floor(r() * 3), k = pitch * U(r, 0.9, 1.1);
-  const total = dur + tits * 0.095 + 0.05, y = new Float32Array(Math.round(total * SR));
-  const n = Math.round(dur * SR), nz = bandpass(noise(n, r), 2200 * k, 0.8), buzz = new Float32Array(n);
-  const rate = U(r, 60, 95);
-  let ph = 0;
+/** One rattle syllable, as measured on real house sparrow scolds and alarms: 35 to 55 ms, a rough harmonic stack (f0 about 1.1 to 1.7 kHz, rising then falling a little) mixed with noise,
+ * its energy 2 to 7 kHz (peak 3 to 5 kHz, down 15 to 20 dB by 8 kHz, nothing below 1.5 kHz), loudest early and fading. */
+function syllable(r: Rnd, f0: number, dur: number, rough = 0.5): Float32Array {
+  const n = Math.round(dur * SR), y = new Float32Array(n), nz = noise(n, r);
+  const nh = Math.floor(8000 / f0), ph = Array.from({ length: nh }, () => r() * TAU), wob = r() * TAU;
+  const peak = U(r, 3200, 4800), up = U(r, 0.08, 0.2), top = U(r, 0.25, 0.4);
+  let base = 0;
+  const amp = (f: number): number => { const o = Math.log2(f / peak); return Math.exp(-(o * o) / 0.9) * (f < 1500 ? Math.max(0, (f - 900) / 600) : 1) * (f > 5800 ? Math.exp(-(f - 5800) / 650) : 1); };
+  const ha = Array.from({ length: nh }, (_, i) => amp((i + 1) * f0) * (0.6 + 0.8 * r()));
   for (let i = 0; i < n; i++) {
-    const t = i / SR, am = 0.35 + 0.65 * pulseAM(t, rate, 0.6);
-    ph += (TAU * (520 + 140 * Math.sin(TAU * 11 * t)) * k) / SR;
-    const e = Math.min(1, t / 0.02) * Math.min(1, (dur - t) / 0.03);
-    buzz[i] = (0.55 * nz[i]! * 6 + 0.4 * (Math.sin(ph) + 0.6 * Math.sin(2 * ph) + 0.4 * Math.sin(3 * ph))) * am * e;
+    const t = i / SR, u = t / dur;
+    const bend = 1 + up * (u < top ? u / top : 1 - 0.8 * ((u - top) / (1 - top))) + 0.02 * Math.sin(TAU * 60 * t + wob);
+    base += (TAU * f0 * bend) / SR;
+    let v = 0;
+    for (let h = 0; h < nh; h++) v += ha[h]! * Math.sin((h + 1) * base + ph[h]!) * (1 - rough * 0.8 * (0.5 + 0.5 * Math.sin(TAU * (240 + 40 * h) * t + ph[h]!)));
+    y[i] = v;
   }
-  add(y, bandpass(buzz, 1900 * k, 0.5), 0, 0.5);
-  for (let q = 0; q < tits; q++) add(y, tone(0.035, [[0, 5200 * k], [0.035, 3600 * k]], { h2: 0.4, h3: 0.2, attack: 0.002, release: 0.01, amp: [[0, 1], [0.035, 0.7]] }, r), dur + 0.03 + q * 0.085, 0.85 - 0.12 * q);
+  const hiss = bandpass(bandpass(nz, peak, 1.4), peak * 0.9, 1.4);
+  const rise = 0.004 + 0.004 * r();
+  for (let i = 0; i < n; i++) { const t = i / SR; y[i] = (y[i]! * 0.45 + hiss[i]! * rough * 0.9) * Math.min(1, t / rise) * Math.exp(-2.2 * (t / dur)) * Math.min(1, (dur - t) / 0.006); }
   return y;
 }
-/** The chatter: a fast rattling run of clipped, harsh syllables (12 to 16 a second). */
-export function chatter(r: Rnd, pitch = 1): Float32Array {
-  const n = 6 + Math.floor(r() * 7), rate = U(r, 12, 16), k = pitch * U(r, 0.9, 1.1);
-  const y = new Float32Array(Math.round(((n + 1) / rate + 0.08) * SR));
-  for (let i = 0; i < n; i++) {
-    const d = U(r, 0.028, 0.045), nzv = bandpass(noise(Math.round(d * SR), r), U(r, 3200, 4600) * k, 2.2), t = tone(d, [[0, U(r, 3800, 4800) * k], [d, U(r, 2600, 3400) * k]], { h2: 0.5, h3: 0.3, attack: 0.002, release: 0.008 }, r);
-    for (let j = 0; j < nzv.length; j++) t[j]! += nzv[j]! * 3.2 * Math.min(1, j / 60) * Math.min(1, (nzv.length - j) / 80);
-    add(y, t, i / rate + U(r, -0.006, 0.006), (0.7 + 0.3 * r()) * (1 - 0.3 * (i / n)));
+/** A run of syllables at a rate (per second) with irregular spacing and uneven loudness (measured: spacing and level each vary by about a third). */
+function rattle(r: Rnd, count: number, rate: number, f0: number, rough: number, drift = 0): Float32Array {
+  const iv = Array.from({ length: count }, (_, i) => (1 / (rate * (1 + drift * (i / Math.max(1, count - 1) - 0.5)))) * U(r, 0.75, 1.25));
+  const total = iv.reduce((a, b) => a + b, 0) + 0.1, y = new Float32Array(Math.round(total * SR));
+  let t = 0;
+  for (let i = 0; i < count; i++) {
+    const d = U(r, 0.035, 0.055), lv = U(r, 0.5, 1.1);
+    add(y, syllable(r, f0 * U(r, 0.92, 1.1), d, rough), t, lv);
+    t += iv[i]!;
   }
-  return lowpass(y, 7000);
+  return y;
 }
-/** The alarm "quer": about six semi-broadband pulses at about 21 a second, energy peaking near 4 kHz (a 3.7 kHz carrier with noise, 2 to 8 kHz). */
+/** The scold (chur): a long, dense rattle, one to three seconds of 12 to 16 syllables a second, sometimes drifting faster or slower. */
+export function chur(r: Rnd, pitch = 1): Float32Array {
+  const secs = U(r, 1, 3), rate = U(r, 12, 16);
+  return lowpass(rattle(r, Math.round(secs * rate), rate, 1150 * pitch * U(r, 0.92, 1.1), U(r, 0.55, 0.8), U(r, -0.3, 0.3)), 8500);
+}
+/** The chatter: shorter runs, a little higher and cleaner, between half a second and a second and a half, the female's scold at a rival. */
+export function chatter(r: Rnd, pitch = 1): Float32Array {
+  const secs = U(r, 0.5, 1.5), rate = U(r, 12, 17);
+  return lowpass(rattle(r, Math.max(4, Math.round(secs * rate)), rate, 1500 * pitch * U(r, 0.9, 1.1), U(r, 0.4, 0.65), U(r, -0.25, 0.25)), 8500);
+}
+/** The alarm: either a short rattle (4 to 10 syllables at 17 to 21 a second, 0.2 to 0.45 s) or the long rough "tzeew" (a hook down from 4.5 kHz to a held 3.3 kHz, falling at the end, with a noisy overtone stack). */
 export function alarm(r: Rnd, pitch = 1): Float32Array {
-  const pulses = 5 + Math.floor(r() * 3), rate = U(r, 19, 23), k = pitch * U(r, 0.95, 1.05), dur = pulses / rate + 0.03, n = Math.round(dur * SR);
-  const nz = bandpass(noise(n, r), 4200 * k, 1.6), y = new Float32Array(n);
+  if (r() < 0.65) return lowpass(rattle(r, 4 + Math.floor(r() * 7), U(r, 17, 21), 1350 * pitch * U(r, 0.9, 1.1), U(r, 0.45, 0.7)), 8500);
+  const d = U(r, 0.18, 0.3), k = pitch * U(r, 0.93, 1.07), n = Math.round(d * SR), y = new Float32Array(n);
+  const c: Contour = [[0, 4600 * k], [0.12 * d, 3500 * k], [0.7 * d, 3300 * k], [d, 2500 * k]], nz = bandpass(bandpass(noise(n, r), 4800 * k, 1.5), 4800 * k, 1.5);
   let ph = 0;
   for (let i = 0; i < n; i++) {
-    const t = i / SR, am = pulseAM(t, rate, 0.7) * (1 - 0.12 * (t * rate) / pulses);
-    ph += (TAU * 3700 * k * (1 + 0.04 * Math.sin(TAU * 4 * t))) / SR;
-    y[i] = (0.55 * Math.sin(ph) + 0.25 * Math.sin(2 * ph) + 1.6 * nz[i]!) * am * Math.min(1, t / 0.006) * 0.55;
+    const t = i / SR; ph += (TAU * contourAt(c, t)) / SR;
+    const ru = 1 - 0.55 * (0.5 + 0.5 * Math.sin(TAU * (150 + 60 * Math.sin(TAU * 9 * t)) * t));
+    y[i] = (ru * Math.sin(ph + 0.25 * Math.sin(TAU * 310 * t)) + 0.3 * Math.sin(2 * ph + 1) * ru + 0.1 * Math.sin(3 * ph + 2) * ru + 0.12 * nz[i]! * 4) * Math.min(1, t / 0.006) * Math.min(1, (d - t) / 0.03);
   }
   return lowpass(y, 7500);
 }

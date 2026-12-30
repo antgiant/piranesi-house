@@ -137,7 +137,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     const bb = species === 'blackbird', rk = species === 'rook';
     e.voices2.set(species, bb
-      ? new window.GullVoice(window.parseLibrary(u8, ['song', 'alarm'], (b, lv) => (lv === 9 ? window.decodeTracks(b) : window.decodeSf(b))), ctx, (n) => (n.level === 9 ? window.synthTracks(n.recipe) : window.synthSf(n.recipe, { seed: 2 })), 500, { ordered: ['song', 'alarm'], afterEnd: ['song'], bout: { song: [4, 9], alarm: [6, 20] } })
+      ? new window.GullVoice(window.parseLibrary(u8, ['song', 'alarm'], (b, lv) => (lv === 9 ? window.decodeTracks(b) : window.decodeSf(b))), ctx, (n) => (n.level === 9 ? window.synthTracks(n.recipe) : window.synthSf(n.recipe, { seed: 2 })), 500, { ordered: ['song', 'alarm'], afterEnd: ['song', 'alarm'], bout: { song: [4, 9], alarm: [3, 9] } })
       : new window.GullVoice(window.parseLibrary(u8, ...(rk ? [['caw'], (b) => window.decodeSf(b)] : [])), ctx, rk ? (n) => window.synthSf(n.recipe, { seed: 2 }) : undefined, rk ? 120 : 450));
   }
   if (stem === 'gull') {

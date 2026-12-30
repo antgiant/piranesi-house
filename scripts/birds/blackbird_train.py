@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Find the strophes in a blackbird song recording, model each with bird_tracks, split each into motifs at its own silences, and save them.
-usage: python3 -I scripts/birds/blackbird_train.py REC.wav OUTDIR
+usage: python3 -I scripts/birds/blackbird_train.py REC.wav OUTDIR [alarm]   (alarm: the units are trains of notes, 0.25 to 14 s long, joined across gaps up to 0.5 s; each note is a motif)
 Writes OUTDIR/strophes.pkl: a list of {start, dur, snr, look, motifs: [{t0, t1, cls, A (tracks, in the motif's own time), gap_after}]}.
 cls: 0 an opening motif, 1 a middle one, 2 an ending one (the last two of a strophe of six or more motifs, else the last one)."""
 import os, pickle, sys
@@ -59,9 +59,9 @@ def motifs(A, nframes, gap_ms=28.0, quiet_db=42.0, max_s=1.5):
     return [s for s in out if (s[1] - s[0]) * T.HOP / SR > 0.03]
 
 
-def main(rec, out):
+def main(rec, out, mode='song'):
     sr, x = wavfile.read(rec); x = x.astype(float) / 32768 if x.dtype == np.int16 else x.astype(float)
-    segs, snr = strophes(x, sr)
+    segs, snr = strophes(x, sr, bridge=0.5, min_dur=0.25, max_dur=14.0) if mode == 'alarm' else strophes(x, sr)
     res = []
     floor = np.percentile(20 * np.log10(T.spectrogram(x[:min(len(x), 60 * sr)]) + 1e-9), 25, axis=0) + 4        # the recording's own background, per frequency
     for a, b in segs:
@@ -88,4 +88,4 @@ def main(rec, out):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])

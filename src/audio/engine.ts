@@ -49,9 +49,8 @@ export function speciesFor(mode: AudioScene['birds']['mode'], season?: Pick<Bird
     default: return [];
   }
   if (!season) return list;
-  // The year in the voices. Out of season a bird does not sing (the blackbird gives way to the
-  // sparrow), or is quiet (the owl); and in the nesting months the chicks beg.
-  list = list.filter((s) => !(s === 'blackbird' && !season.songbirds) && !(s === 'owl' && !season.owls));
+  // The year in the voices. Out of season the blackbird does not sing (only its alarm is heard, see songSeason), and the owl is quiet; and in the nesting months the chicks beg.
+  list = list.filter((s) => !(s === 'owl' && !season.owls));          // (the blackbird stays all year: out of season it only scolds; its song is the seasonal part)
   if (mode === 'nesting' && season.chicks) list = ['gull', 'chick', 'chick'];
   else if (mode === 'nesting' && season.fledglings) list = ['gull', 'chick', 'gull', 'chick'];
   if ((mode === 'foraging' || mode === 'sheltering') && season.chicks) list = [...list, 'chick'];
@@ -71,17 +70,17 @@ const FLIERS: Partial<Record<Species, { dur: number; speed: number; height: [num
 /** In these bird scenes the birds that can fly are overhead and moving; in the rest they are perched. */
 const FLYING_MODES: ReadonlySet<AudioScene['birds']['mode']> = new Set(['soaring', 'shore', 'feeding']);
 /** The species that have a voice built from measurements (design/birds-restart.md); the rest are silent until theirs is done. */
-interface VoiceConf { gain: number; make?: (ctx: BaseAudioContext) => CallVoice; file: string; kinds: readonly string[]; decode?: NoteDecoder; synth?: (n: LibNote) => Float32Array<ArrayBuffer>; highpass: number; opts?: { ordered?: readonly string[]; afterEnd?: readonly string[]; bout?: Record<string, [number, number]> }; mix: (mode: AudioScene['birds']['mode']) => Record<string, number> }
+interface VoiceConf { gain: number; make?: (ctx: BaseAudioContext) => CallVoice; file: string; kinds: readonly string[]; decode?: NoteDecoder; synth?: (n: LibNote) => Float32Array<ArrayBuffer>; highpass: number; opts?: { ordered?: readonly string[]; afterEnd?: readonly string[]; bout?: Record<string, [number, number]> }; mix: (mode: AudioScene['birds']['mode'], songSeason: boolean) => Record<string, number> }
 /** A rook has one kind of call, the caw, with small differences in pitch and texture from bird to bird. */
 const ROOK_MIX: Record<string, number> = { caw: 1 };
-const BLACKBIRD_MIX: Record<string, number> = { song: 3, alarm: 1 };
+export const BLACKBIRD_MIX = (songSeason: boolean): Record<string, number> => (songSeason ? { song: 3, alarm: 1 } : { alarm: 1 });
 /** A strophe is four to nine motifs in order, its gaps counted from where the last motif ended; an alarm is a train of three to nine "chink" notes the same way (the song's model: the alarm is one clean recording of a bird's trains). */
 const BLACKBIRD_OPTS = { ordered: ['song', 'alarm'], afterEnd: ['song', 'alarm'], bout: { song: [4, 9], alarm: [3, 9] } as Record<string, [number, number]> };
 const VOICES: Partial<Record<Species, VoiceConf>> = {
   gull: { gain: 0.7, file: 'gull.bin.gz', kinds: ['long', 'yow', 'kek', 'mew', 'beg', 'flight', 'alarm'], highpass: 450, mix: (m) => MIX[GULL_SITUATION[m] ?? 'flying'] },
   sparrow: { gain: 0.7, make: (c) => new SparrowVoice(c), file: '', kinds: [], highpass: 900, mix: (m) => SPARROW_MIX[m] ?? SPARROW_MIX.foraging! },
   // the blackbird: song motifs and the alarm's notes (sinusoidal tracks, level byte 9) put together into a strophe or a train. Out of season speciesFor leaves the blackbird out altogether.
-  blackbird: { gain: 2.5, file: 'blackbird.bin.gz', kinds: ['song', 'alarm'], decode: (b, level) => (level === 9 ? decodeTracks(b) : decodeSf(b)), synth: (n) => (n.level === 9 ? synthTracks(n.recipe as never) : synthSf(n.recipe as never, { seed: 2 })), highpass: 500, opts: BLACKBIRD_OPTS, mix: () => BLACKBIRD_MIX },
+  blackbird: { gain: 2.5, file: 'blackbird.bin.gz', kinds: ['song', 'alarm'], decode: (b, level) => (level === 9 ? decodeTracks(b) : decodeSf(b)), synth: (n) => (n.level === 9 ? synthTracks(n.recipe as never) : synthSf(n.recipe as never, { seed: 2 })), highpass: 500, opts: BLACKBIRD_OPTS, mix: (_m, songSeason) => BLACKBIRD_MIX(songSeason) },
   rook: { gain: 1, file: 'rook.bin.gz', kinds: ['caw'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2 }), highpass: 120, mix: () => ROOK_MIX },
 };
 /** Which of the gull's situations (how often each call kind is used) a bird scene is. */
@@ -169,6 +168,8 @@ export class AudioEngine {
   private doppler: ((t: number) => number) | null = null;
   private voices2 = new Map<Species, CallVoice>();
   private voicesLoading = new Set<Species>();
+  /** Whether the blackbird sings now (February to July); set from the scene whose bird is being called. Out of season it only sounds its alarm. */
+  private songSeason = true;
   private answerDepth = 0;
   private draughtGain!: GainNode;
   private hissGain!: GainNode;
@@ -871,6 +872,7 @@ export class AudioEngine {
       }
       if (p.birds.perMinute > 0 && t >= v.nextBird) {
         const ks = speciesFor(p.birds.mode, p.birds.season);
+        this.songSeason = p.birds.season?.songbirds ?? true;
         if (ks.length) { this.bird(ks[Math.floor(Math.random() * ks.length)] as Species, t + 0.02, p.birds.loudness * 1.6, v.bus, undefined, p.birds.mode); this.portalEvents++; }
         v.nextBird = t + (60 / p.birds.perMinute) * rand(0.5, 1.6);
       }
@@ -890,6 +892,7 @@ export class AudioEngine {
     if (a.birds.perMinute > 0 && kinds.length > 0 && t >= this.nextBird) {
       // roosting birds are asleep: the owl is the one voice, and it calls one time in eight
       if (a.birds.mode === 'roosting' && Math.random() > 0.125) { this.nextBird = t + (60 / a.birds.perMinute) * rand(0.5, 1.6); } else
+      this.songSeason = a.birds.season?.songbirds ?? true;
       this.bird(kinds[Math.floor(Math.random() * kinds.length)] as Species, t + 0.02, a.birds.loudness, undefined, undefined, a.birds.mode);
       // a breeding colony is a continuous bed of overlapping voices (measured on colony recordings: 90 to 220 call onsets a minute, the level moving only a few decibels)
       this.nextBird = t + (60 / a.birds.perMinute) * rand(0.5, 1.6);
@@ -1027,7 +1030,7 @@ export class AudioEngine {
     }
     // how stirred the colony is (rooks): mostly calm, sometimes alarmed, and a call taken up by neighbours is more urgent than the first
     const arousal = sp === 'rook' ? Math.min(1, 0.05 + 0.35 * Math.random() ** 2 + 0.3 * this.answerDepth + (Math.random() < 0.08 ? 0.5 : 0)) : undefined;
-    gv.call(conf.mix(mode ?? 'foraging'), t, loud * conf.gain, dest, Math.random, doppler, undefined, arousal);
+    gv.call(conf.mix(mode ?? 'foraging', this.songSeason), t, loud * conf.gain, dest, Math.random, doppler, undefined, arousal);
     // birds in a colony set one another off: a call is taken up by neighbours (each in its own place) and the chorus builds
     const catching = (sp === 'gull' && (mode === 'nesting' || mode === 'feeding')) || (sp === 'rook' && mode === 'noisy') || (sp === 'sparrow' && mode === 'murmuration');
     if (catching && !out0 && this.answerDepth < 3 && Math.random() < 0.55 - 0.15 * this.answerDepth) {

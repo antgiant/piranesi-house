@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { speciesFor } from '../src/audio/engine';
+import { speciesFor, BLACKBIRD_MIX } from '../src/audio/engine';
 import { birdSeason } from '../src/sim/seasons';
 import { sceneAtWorldTime } from '../src/sim/scene';
 import { dailyTempSwing, weatherAt } from '../src/sim/weather';
@@ -28,10 +28,15 @@ describe('the year in the birds', () => {
     expect(birdSeason(366)).toEqual(birdSeason(1));
     expect(birdSeason(0)).toEqual(birdSeason(365));
   });
+  it('the blackbird sings only in season but sounds its alarm all year', () => {
+    expect(BLACKBIRD_MIX(true).song).toBeGreaterThan(0);
+    expect(BLACKBIRD_MIX(false).song).toBeUndefined();
+    expect(BLACKBIRD_MIX(false).alarm).toBeGreaterThan(0);
+  });
   it('puts the right voices in each season', () => {
     const summer = birdSeason(170), winter = birdSeason(330);
     expect(speciesFor('sheltering', summer)).toContain('blackbird');
-    expect(speciesFor('sheltering', winter)).not.toContain('blackbird');
+    expect(speciesFor('sheltering', winter)).toContain('blackbird');                 // all year: out of season it only sounds its alarm
     expect(speciesFor('roosting', winter)).toContain('owl');
     expect(speciesFor('roosting', summer)).not.toContain('owl');
     expect(speciesFor('nesting', summer)).toContain('chick');

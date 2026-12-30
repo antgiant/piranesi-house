@@ -65,20 +65,24 @@ describe('the gull\'s behaviour', () => {
   });
 });
 
-describe('the rook library (a source-filter voice, same file format)', () => {
-  const rook = parseLibrary(new Uint8Array(gunzipSync(readFileSync('public/rook.bin.gz'))), ['call', 'flight', 'alarm', 'begging'], (b) => decodeSf(b));
-  it('has the four kinds of call, each with notes, and rebuilds them as finite, audible sound', () => {
-    expect(new Set(rook.voices.map((v) => v.kind))).toEqual(new Set(['call', 'flight', 'alarm', 'begging']));
-    for (const n of rook.notes.filter((_, i) => i % 7 === 0)) {
-      const a = synthSf(n.recipe as never, { seed: 1 });
+describe('the rook library (a fine source-filter voice, same file format)', () => {
+  const rook = parseLibrary(new Uint8Array(gunzipSync(readFileSync('public/rook.bin.gz'))), ['caw'], (b) => decodeSf(b));
+  it('has one kind of call, the caw, from several birds, and rebuilds notes as finite, audible sound', () => {
+    expect(new Set(rook.voices.map((v) => v.kind))).toEqual(new Set(['caw']));
+    expect(rook.voices.length).toBeGreaterThanOrEqual(4);
+    expect(rook.notes.length).toBeGreaterThan(25);
+    for (const n of rook.notes.filter((_, i) => i % 12 === 0)) {
+      const a = synthSf(n.recipe as never, { seed: 1, rounds: 6 });
       expect(a.length).toBe((n.recipe as { n: number }).n);
       let peak = 0;
       for (let i = 0; i < a.length; i++) { expect(Number.isFinite(a[i])).toBe(true); peak = Math.max(peak, Math.abs(a[i] as number)); }
-      expect(peak).toBeGreaterThan(0.02); expect(peak).toBeLessThan(1.5);
+      expect(peak).toBeGreaterThan(0.05); expect(peak).toBeLessThan(1.5);
     }
   });
-  it('plans a bout of rook calls from its own notes', () => {
-    const plan = planCall(rook, 'call', mulberry32(3), [1, 4], 'none');
-    expect(plan!.notes.length).toBeGreaterThanOrEqual(1);
+  it('plans a short bout of caws from its own notes, with a spread of pitches across birds', () => {
+    const plan = planCall(rook, 'caw', mulberry32(3));
+    expect(plan!.notes.length).toBeGreaterThanOrEqual(1); expect(plan!.notes.length).toBeLessThanOrEqual(3);
+    const f0 = rook.notes.map((n) => n.f0);
+    expect(Math.max(...f0) / Math.min(...f0)).toBeGreaterThan(1.3);
   });
 });

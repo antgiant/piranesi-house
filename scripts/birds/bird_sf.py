@@ -134,13 +134,14 @@ def synth(A, sr=SR, seed=2):
     for j in range(k):
         W[:, j] = hp_[j] / (1 + np.exp((f - max(fcp[j], 250)) / (0.12 * max(fcp[j], 250))))
     Z = (W * Zp[:, :k] + np.sqrt(1 - W ** 2) * Zn[:, :k])
+    NB_ = A['M'].shape[0] if A.get('M') is not None else 0
     Mt = np.pad(A['M'], ((0, 0), (P // HOP, P // HOP)), mode='edge') if A.get('M') is not None else None
     if Mt is not None and not FINE_OFF:
         # the fine layer: force the measured magnitude on every bin (the excitation only supplies the phase, and with it the pulse and noise texture)
         for j in range(k):
-            mag = np.abs(Z[1:NBIN + 1, j]) + 1e-12
-            Z[1:NBIN + 1, j] *= Mt[:, j] / mag
-            Z[NBIN + 1:, j] = 0; Z[0, j] = 0
+            mag = np.abs(Z[1:NB_ + 1, j]) + 1e-12
+            Z[1:NB_ + 1, j] *= Mt[:, j] / mag
+            Z[NB_ + 1:, j] = 0; Z[0, j] = 0
     else:
         lc, lf = np.log(CENT), np.log(np.maximum(f, 1))
         for j in range(k):
@@ -161,7 +162,7 @@ def synth(A, sr=SR, seed=2):
             _, _, Zi = stft(y, sr, window='hann', nperseg=NF, noverlap=NF - HOP, boundary=None, padded=False)
             kk = min(Zi.shape[1], Mt.shape[1])
             Zn2 = np.zeros_like(Zi)
-            Zn2[1:NBIN + 1, :kk] = Zi[1:NBIN + 1, :kk] / (np.abs(Zi[1:NBIN + 1, :kk]) + 1e-12) * Mt[:, :kk]
+            Zn2[1:NB_ + 1, :kk] = Zi[1:NB_ + 1, :kk] / (np.abs(Zi[1:NB_ + 1, :kk]) + 1e-12) * Mt[:, :kk]
             _, y2 = istft(Zn2, sr, window='hann', nperseg=NF, noverlap=NF - HOP, boundary=False)
             y = np.pad(y2, (0, max(0, n + 2 * P - len(y2))))[:n + 2 * P]
     return y[P:P + n]

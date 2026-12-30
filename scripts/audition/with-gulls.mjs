@@ -64,8 +64,9 @@ const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.setContent('<html></html>');
 await page.addScriptTag({ content: code });
-const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullCh, scenario, libB64, birdMode, species]) => {
+const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullCh, scenario, libB64, birdMode, species, solo, mute, prewarm]) => {
   let rs = 12345; Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+  window.setTimeout = () => 0;                                  // the engine tears a voice down with a timer; here the whole scene is built first and rendered after, so the timers must never fire
   const w = createWorld(seed);
   // the same halls as walk.mjs's "stairs" and "leaks" scenarios; the listener stands still at the far end
   let pick = null, far, mid;
@@ -101,16 +102,25 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   const heading = headingOfMove(far, mid, 0);
   const SR = 48000;
   const OAC = window.OfflineAudioContext;
-  window.AudioContext = class extends OAC { constructor() { super(2, SR * secs, SR); this.__t = 0; Object.defineProperty(this, 'currentTime', { get: () => this.__t }); Object.defineProperty(this, 'state', { get: () => 'running' }); } resume() { return Promise.resolve(); } };
+  window.AudioContext = class extends OAC { constructor() { super(2, SR * secs, SR); this.__t = 0; Object.defineProperty(this, 'currentTime', { get: () => this.__t }); Object.defineProperty(this, 'state', { get: () => 'running' }); } resume() { return Promise.resolve(); } createPanner() { const p = super.createPanner(); p.panningModel = 'equalpower'; Object.defineProperty(p, 'panningModel', { get: () => 'equalpower', set: () => {} }); return p; } };   // hundreds of HRTF panners (the render never tears a voice down) are slow; equal-power ones are not
   const e = new window.AudioEngine();
   const sceneAt = (sec) => {
     const a = audioFor(w, sceneAtWorldTime(w, pick.x, pick.y, 1, pick.t + sec * 1000), { pose: { x: far.x, y: far.y, heading }, facing: 'N' });
-    if (stem === 'gull') {                                      // everything else muted: only the gulls, through the hall
+    if (stem === 'gull' || (stem === 'game' && solo)) {         // everything else muted: only the gulls, through the hall
       a.wind = { gain: 0, whistle: 0 }; a.birds = { ...a.birds, perMinute: 0 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
       a.leaks = []; a.stairs = { ...a.stairs, flow: 0 }; a.falls = { ...a.falls, gain: 0 }; a.beds = []; a.portals = []; a.sea = { ...a.sea, gain: 0 };
       a.rain = { gain: 0, onWater: 0 }; a.tide = { ...a.tide, kind: 'none', gain: 0 }; a.outside = null; a.thunder = 0;
       a.water = { flow: 0, dripping: 0, overflow: 0, runoff: 0, streams: 0 };
-    } else if (stem === 'game') {                               // everything, with the gulls of the chosen situation
+    }
+    if (stem === 'game' && mute.length) {                       // only some of the hall's sounds off (for finding what hides the birds)
+      if (mute.includes('sea')) a.sea = { ...a.sea, gain: 0 };
+      if (mute.includes('rain')) a.rain = { gain: 0, onWater: 0 };
+      if (mute.includes('wind')) a.wind = { gain: 0, whistle: 0 };
+      if (mute.includes('leaks')) { a.leaks = []; a.water = { flow: 0, dripping: 0, overflow: 0, runoff: 0, streams: 0 }; }
+      if (mute.includes('beds')) { a.beds = []; a.portals = []; }
+      if (mute.includes('tide')) a.tide = { ...a.tide, kind: 'none', gain: 0 };
+    }
+    if (stem === 'game') {                               // everything, with the gulls of the chosen situation
       a.birds = { ...a.birds, mode: birdMode, perMinute: birdMode === 'nesting' || birdMode === 'noisy' ? 110 : 40, loudness: 0.7 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
     } else {                                                    // the hall's own sounds, no birds
       a.birds = { ...a.birds, perMinute: 0 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
@@ -124,7 +134,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   if (stem === 'game') {
     const bin = atob(libB64), u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    e.voices2.set(species, new window.GullVoice(window.parseLibrary(u8, ...(species === 'rook' ? [['call','flight','alarm','begging'], (b) => window.decodeSf(b)] : [])), ctx, species === 'rook' ? (n) => window.synthSf(n.recipe, { seed: 2 }) : undefined, species === 'rook' ? 120 : 450));
+    e.voices2.set(species, new window.GullVoice(window.parseLibrary(u8, ...(species === 'rook' ? [['caw'], (b) => window.decodeSf(b)] : [])), ctx, species === 'rook' ? (n) => window.synthSf(n.recipe, { seed: 2 }) : undefined, species === 'rook' ? 120 : 450));
   }
   if (stem === 'gull') {
     const bin = atob(gullB64), u8 = new Uint8Array(bin.length);
@@ -134,6 +144,9 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
     for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) d[i] = fl[i * gullCh + Math.min(c, gullCh - 1)]; }
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(e.bus); src.start(1.0);
   }
+  const logs = []; const gvv = e.voices2.get(species); if (gvv) { const pl = gvv.play.bind(gvv); gvv.play = (plan, t, loud, out, dop) => { logs.push([+t.toFixed(1), +loud.toFixed(3), plan.notes.length, +plan.notes[0].gain.toFixed(2), +plan.notes[0].pitch.toFixed(3), plan.notes[0].at]); return pl(plan, t, loud, out, dop); }; }
+  if (prewarm && gvv) for (const n of gvv.lib.notes) gvv.buffer(n);
+  const starts = []; const cbs = ctx.createBufferSource.bind(ctx); ctx.createBufferSource = () => { const n = cbs(); const st = n.start.bind(n); n.start = (w) => { starts.push(+(w ?? 0).toFixed(2)); return st(w); }; return n; };
   for (let t = 0; t < secs - 0.01; t += 0.2) {
     ctx.__t = t;
     if (Math.abs(t - Math.round(t)) < 0.01) e.setScene(sceneAt(t));
@@ -142,8 +155,8 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   ctx.__t = 0;
   const b = await ctx.startRendering();
   const sc = first;
-  const calls = e.stats().calls; return { calls, hall: { x: pick.x, y: pick.y, size: [Math.round(h.xExtent), Math.round(h.yExtent)], reverb: sc.reverb, sea: sc.sea.gain, tide: sc.tide.kind, rain: sc.rain.gain, stairs: sc.stairs.flow, wind: +sc.wind.gain.toFixed(2), falls: +sc.falls.gain.toFixed(2), portals: sc.portals.length, leaks: sc.leaks.length }, L: Array.from(b.getChannelData(0)), R: Array.from(b.getChannelData(1)), sr: SR };
-}, [stem, seed, +secsArg, gullB64, gull ? gull.rate : 0, gull ? gull.ch : 0, scenario, libB64, gullPath, species]);
+  const gv = e.voices2.get(species); const calls = JSON.stringify(logs.filter((_, i) => i < 4 || i % 40 === 0)) + ' ' + starts.length + ' starts first=' + starts.slice(0, 8).join(',') + ' last=' + starts.slice(-3).join(',') + ' calls=' + e.stats().calls + ' cachedNotes=' + (gv ? gv.cache.size : 'none') + ' peaks=' + (gv ? [...gv.cache.values()].slice(0, 6).map((b) => Math.max(...b.getChannelData(0).slice(0, 20000).map(Math.abs)).toFixed(2)).join(',') : '') + ' lib=' + (gv ? gv.lib.notes.length + '/' + gv.lib.voices.map((v) => v.kind).join(',') : ''); return { calls, hall: { x: pick.x, y: pick.y, size: [Math.round(h.xExtent), Math.round(h.yExtent)], reverb: sc.reverb, sea: sc.sea.gain, tide: sc.tide.kind, rain: sc.rain.gain, stairs: sc.stairs.flow, wind: +sc.wind.gain.toFixed(2), falls: +sc.falls.gain.toFixed(2), portals: sc.portals.length, leaks: sc.leaks.length }, L: Array.from(b.getChannelData(0)), R: Array.from(b.getChannelData(1)), sr: SR };
+}, [stem, seed, +secsArg, gullB64, gull ? gull.rate : 0, gull ? gull.ch : 0, scenario, libB64, gullPath, species, !!process.env.SOLO, (process.env.MUTE ?? '').split(',').filter(Boolean), !!process.env.PREWARM]);
 if (r.error) { console.error(r.error); process.exit(1); }
 const n = r.L.length, buf = Buffer.alloc(44 + n * 8);
 buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 8, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(3, 20); buf.writeUInt16LE(2, 22); buf.writeUInt32LE(r.sr, 24); buf.writeUInt32LE(r.sr * 8, 28); buf.writeUInt16LE(8, 32); buf.writeUInt16LE(32, 34); buf.write('data', 36); buf.writeUInt32LE(n * 8, 40);

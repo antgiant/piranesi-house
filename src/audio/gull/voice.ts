@@ -15,7 +15,7 @@ export const MIX: Record<GullSituation, Record<string, number>> = {
   juvenile: { beg: 0.62, yow: 0.20, mew: 0.18 },
 };
 /** How many notes a bout of each short kind has, [lowest, highest]. */
-const BOUT: Record<string, [number, number]> = { long: [9, 17], yow: [1, 3], kek: [2, 6], mew: [1, 4], beg: [3, 8], flight: [1, 3], alarm: [2, 5] };
+const BOUT: Record<string, [number, number]> = { caw: [1, 3], long: [9, 17], yow: [1, 3], kek: [2, 6], mew: [1, 4], beg: [3, 8], flight: [1, 3], alarm: [2, 5] };
 
 export interface PlannedNote { note: LibNote; at: number; pitch: number; gain: number }
 export interface CallPlan { kind: CallKind; notes: PlannedNote[]; duration: number }

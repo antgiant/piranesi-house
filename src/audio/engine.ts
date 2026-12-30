@@ -70,11 +70,11 @@ const FLIERS: Partial<Record<Species, { dur: number; speed: number; height: [num
 const FLYING_MODES: ReadonlySet<AudioScene['birds']['mode']> = new Set(['soaring', 'shore', 'feeding']);
 /** The species that have a voice built from measurements (design/birds-restart.md); the rest are silent until theirs is done. */
 interface VoiceConf { gain: number; file: string; kinds: readonly string[]; decode?: NoteDecoder; synth?: (n: LibNote) => Float32Array<ArrayBuffer>; highpass: number; mix: (mode: AudioScene['birds']['mode']) => Record<string, number> }
-const ROOK_MIX: Record<string, number> = { call: 0.62, flight: 0.14, alarm: 0.14, begging: 0.10 };
+/** A rook has one kind of call, the caw, with small differences in pitch and texture from bird to bird. */
+const ROOK_MIX: Record<string, number> = { caw: 1 };
 const VOICES: Partial<Record<Species, VoiceConf>> = {
-  gull: { gain: 5, file: 'gull.bin.gz', kinds: ['long', 'yow', 'kek', 'mew', 'beg', 'flight', 'alarm'], highpass: 450, mix: (m) => MIX[GULL_SITUATION[m] ?? 'flying'] },
-  // the rook is off until its voice is good enough (owner: the first version blurred the texture; see design/birds-restart.md step 8)
-  // rook: { gain: 8, file: 'rook.bin.gz', kinds: ['call', 'flight', 'alarm', 'begging'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2 }), highpass: 120, mix: () => ROOK_MIX },
+  gull: { gain: 0.7, file: 'gull.bin.gz', kinds: ['long', 'yow', 'kek', 'mew', 'beg', 'flight', 'alarm'], highpass: 450, mix: (m) => MIX[GULL_SITUATION[m] ?? 'flying'] },
+  rook: { gain: 1, file: 'rook.bin.gz', kinds: ['caw'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2 }), highpass: 120, mix: () => ROOK_MIX },
 };
 /** Which of the gull's situations (how often each call kind is used) a bird scene is. */
 const GULL_SITUATION: Partial<Record<AudioScene['birds']['mode'], GullSituation>> = { soaring: 'flying', feeding: 'flying', shore: 'beach', nesting: 'nesting', chick: 'juvenile' };
@@ -160,6 +160,7 @@ export class AudioEngine {
   /** While a moving bird's call is being scheduled, the pitch ratio at a given time; applied by tone() and burst(). */
   private doppler: ((t: number) => number) | null = null;
   private voices2 = new Map<Species, GullVoice>();
+  private voicesLoading = new Set<Species>();
   private answerDepth = 0;
   private draughtGain!: GainNode;
   private hissGain!: GainNode;
@@ -287,14 +288,6 @@ export class AudioEngine {
     const ctx = new AC();
     this.ctx = ctx;
     this.setupListener();
-    // the gulls' notes: fetched once, then rebuilt a few at a time while idle; a call before they are ready is just not made
-    try {
-      if (typeof document !== 'undefined' && typeof DecompressionStream !== 'undefined') {
-        for (const [sp, c] of Object.entries(VOICES) as [Species, VoiceConf][]) {
-          loadLibrary(new URL(c.file, document.baseURI).href, c.kinds, c.decode).then((lib) => { const v = new GullVoice(lib, ctx, c.synth, c.highpass); this.voices2.set(sp, v); v.warmUp(); }).catch(() => { /* no voice for this species: the rest still plays */ });
-        }
-      }
-    } catch { /* a page with no address (a test page): no bird voices */ }
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : this.volume;
     this.lowpass = ctx.createBiquadFilter();
@@ -986,14 +979,29 @@ export class AudioEngine {
     this.burst(t, 0.6, 'lowpass', 300, 0.5, peak * 0.6, 0, 0.004, out);
   }
 
+  /** A species' notes are fetched the first time one of its calls is wanted (a call before they arrive is just not made), then rebuilt a few at a time while idle. */
+  private loadVoice(sp: Species, c: VoiceConf): undefined {
+    const ctx = this.ctx;
+    if (!ctx || this.voicesLoading.has(sp)) return undefined;
+    this.voicesLoading.add(sp);
+    try {
+      if (typeof document !== 'undefined' && typeof DecompressionStream !== 'undefined') {
+        loadLibrary(new URL(c.file, document.baseURI).href, c.kinds, c.decode).then((lib) => { const v = new GullVoice(lib, ctx, c.synth, c.highpass); this.voices2.set(sp, v); v.warmUp(); }).catch(() => { /* no voice for this species: the rest still plays */ });
+      }
+    } catch { /* a page with no address (a test page): no bird voices */ }
+    return undefined;
+  }
+
   /**
    * A bird call. Gulls have a voice (src/audio/gull/: notes rebuilt from measured recipes, put together by the gull's behaviour); the other birds are silent
    * until theirs is rebuilt too (design/birds-restart.md). The scene still says which birds are here and the narrator still describes them.
    */
   private bird(sp: Species, t: number, loud: number, out?: AudioNode, where?: 'fly' | Vec3 | Flyby, mode?: AudioScene['birds']['mode']): void {
     this.calls++;
-    const gv = this.voices2.get(sp), conf = VOICES[sp];
-    if (!gv || !conf) return;
+    const conf = VOICES[sp];
+    if (!conf) return;
+    const gv = this.voices2.get(sp) ?? this.loadVoice(sp, conf);
+    if (!gv) return;
     const out0 = out, loud0 = loud;
     let doppler: Voice['doppler'] = null;
     let dest = out;

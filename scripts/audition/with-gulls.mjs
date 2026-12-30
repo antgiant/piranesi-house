@@ -38,7 +38,7 @@ function readWav(path) {                                       // 16-bit PCM ste
 }
 const gull = stem === 'gull' ? readWav(gullPath) : null;
 const species = (process.env.SPECIES ?? 'gull');
-const libB64 = stem === 'game' ? gunzipSync(readFileSync(ROOT + `public/${species}.bin.gz`)).toString('base64') : '';
+const libB64 = stem === 'game' && species !== 'sparrow' ? gunzipSync(readFileSync(ROOT + `public/${species}.bin.gz`)).toString('base64') : '';
 const gullB64 = gull ? Buffer.from(gull.f.buffer).toString('base64') : '';
 
 const tmp = mkdtempSync(`${tmpdir()}/withgulls-`);
@@ -131,7 +131,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   e.setScene(first);
   await e.start();
   const ctx = e.ctx;
-  if (stem === 'game') {
+  if (stem === 'game' && species !== 'sparrow') {
     const bin = atob(libB64), u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     e.voices2.set(species, new window.GullVoice(window.parseLibrary(u8, ...(species === 'rook' ? [['caw'], (b) => window.decodeSf(b)] : [])), ctx, species === 'rook' ? (n) => window.synthSf(n.recipe, { seed: 2 }) : undefined, species === 'rook' ? 120 : 450));
@@ -144,6 +144,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
     for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) d[i] = fl[i * gullCh + Math.min(c, gullCh - 1)]; }
     const src = ctx.createBufferSource(); src.buffer = buf; src.connect(e.bus); src.start(1.0);
   }
+  if (species === 'sparrow') { const c = e.constructor; }
   const logs = []; const gvv = e.voices2.get(species); if (gvv) { const pl = gvv.play.bind(gvv); gvv.play = (plan, t, loud, out, dop) => { logs.push([+t.toFixed(1), +loud.toFixed(3), plan.notes.length, +plan.notes[0].gain.toFixed(2), +plan.notes[0].pitch.toFixed(3), plan.notes[0].at]); return pl(plan, t, loud, out, dop); }; }
   if (prewarm && gvv) for (const n of gvv.lib.notes) gvv.buffer(n);
   const starts = []; const cbs = ctx.createBufferSource.bind(ctx); ctx.createBufferSource = () => { const n = cbs(); const st = n.start.bind(n); n.start = (w) => { starts.push(+(w ?? 0).toFixed(2)); return st(w); }; return n; };
@@ -155,7 +156,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   ctx.__t = 0;
   const b = await ctx.startRendering();
   const sc = first;
-  const gv = e.voices2.get(species); const calls = JSON.stringify(logs.filter((_, i) => i < 4 || i % 40 === 0)) + ' ' + starts.length + ' starts first=' + starts.slice(0, 8).join(',') + ' last=' + starts.slice(-3).join(',') + ' calls=' + e.stats().calls + ' cachedNotes=' + (gv ? gv.cache.size : 'none') + ' peaks=' + (gv ? [...gv.cache.values()].slice(0, 6).map((b) => Math.max(...b.getChannelData(0).slice(0, 20000).map(Math.abs)).toFixed(2)).join(',') : '') + ' lib=' + (gv ? gv.lib.notes.length + '/' + gv.lib.voices.map((v) => v.kind).join(',') : ''); return { calls, hall: { x: pick.x, y: pick.y, size: [Math.round(h.xExtent), Math.round(h.yExtent)], reverb: sc.reverb, sea: sc.sea.gain, tide: sc.tide.kind, rain: sc.rain.gain, stairs: sc.stairs.flow, wind: +sc.wind.gain.toFixed(2), falls: +sc.falls.gain.toFixed(2), portals: sc.portals.length, leaks: sc.leaks.length }, L: Array.from(b.getChannelData(0)), R: Array.from(b.getChannelData(1)), sr: SR };
+  const gv0 = e.voices2.get(species); const gv = gv0 && gv0.cache ? gv0 : null; const calls = JSON.stringify(logs.filter((_, i) => i < 4 || i % 40 === 0)) + ' ' + starts.length + ' starts first=' + starts.slice(0, 8).join(',') + ' last=' + starts.slice(-3).join(',') + ' calls=' + e.stats().calls + ' cachedNotes=' + (gv ? gv.cache.size : 'none') + ' peaks=' + (gv ? [...gv.cache.values()].slice(0, 6).map((b) => Math.max(...b.getChannelData(0).slice(0, 20000).map(Math.abs)).toFixed(2)).join(',') : '') + ' lib=' + (gv ? gv.lib.notes.length + '/' + gv.lib.voices.map((v) => v.kind).join(',') : ''); return { calls, hall: { x: pick.x, y: pick.y, size: [Math.round(h.xExtent), Math.round(h.yExtent)], reverb: sc.reverb, sea: sc.sea.gain, tide: sc.tide.kind, rain: sc.rain.gain, stairs: sc.stairs.flow, wind: +sc.wind.gain.toFixed(2), falls: +sc.falls.gain.toFixed(2), portals: sc.portals.length, leaks: sc.leaks.length }, L: Array.from(b.getChannelData(0)), R: Array.from(b.getChannelData(1)), sr: SR };
 }, [stem, seed, +secsArg, gullB64, gull ? gull.rate : 0, gull ? gull.ch : 0, scenario, libB64, gullPath, species, !!process.env.SOLO, (process.env.MUTE ?? '').split(',').filter(Boolean), !!process.env.PREWARM]);
 if (r.error) { console.error(r.error); process.exit(1); }
 const n = r.L.length, buf = Buffer.alloc(44 + n * 8);

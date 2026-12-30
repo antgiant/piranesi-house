@@ -22,6 +22,7 @@ import { Sea } from './sea';
 import type { AudioScene, Bearing, Bed, Leak, Portal, Surface } from './director';
 import { wantsMediaElement } from './background';
 import type { BirdSeason } from '../sim/seasons';
+import { SparrowVoice, SPARROW_MIX, type CallVoice } from './sparrow/voice';
 import { GullVoice, MIX, type GullSituation } from './gull/voice';
 import { loadLibrary, type NoteDecoder } from './gull/library';
 import { decodeSf, synthSf } from './gull/sf';
@@ -69,11 +70,12 @@ const FLIERS: Partial<Record<Species, { dur: number; speed: number; height: [num
 /** In these bird scenes the birds that can fly are overhead and moving; in the rest they are perched. */
 const FLYING_MODES: ReadonlySet<AudioScene['birds']['mode']> = new Set(['soaring', 'shore', 'feeding']);
 /** The species that have a voice built from measurements (design/birds-restart.md); the rest are silent until theirs is done. */
-interface VoiceConf { gain: number; file: string; kinds: readonly string[]; decode?: NoteDecoder; synth?: (n: LibNote) => Float32Array<ArrayBuffer>; highpass: number; mix: (mode: AudioScene['birds']['mode']) => Record<string, number> }
+interface VoiceConf { gain: number; make?: (ctx: BaseAudioContext) => CallVoice; file: string; kinds: readonly string[]; decode?: NoteDecoder; synth?: (n: LibNote) => Float32Array<ArrayBuffer>; highpass: number; mix: (mode: AudioScene['birds']['mode']) => Record<string, number> }
 /** A rook has one kind of call, the caw, with small differences in pitch and texture from bird to bird. */
 const ROOK_MIX: Record<string, number> = { caw: 1 };
 const VOICES: Partial<Record<Species, VoiceConf>> = {
   gull: { gain: 0.7, file: 'gull.bin.gz', kinds: ['long', 'yow', 'kek', 'mew', 'beg', 'flight', 'alarm'], highpass: 450, mix: (m) => MIX[GULL_SITUATION[m] ?? 'flying'] },
+  sparrow: { gain: 0.7, make: (c) => new SparrowVoice(c), file: '', kinds: [], highpass: 900, mix: (m) => SPARROW_MIX[m] ?? SPARROW_MIX.foraging! },
   rook: { gain: 1, file: 'rook.bin.gz', kinds: ['caw'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2 }), highpass: 120, mix: () => ROOK_MIX },
 };
 /** Which of the gull's situations (how often each call kind is used) a bird scene is. */
@@ -159,7 +161,7 @@ export class AudioEngine {
   private stage = new Map<string, GainNode>();
   /** While a moving bird's call is being scheduled, the pitch ratio at a given time; applied by tone() and burst(). */
   private doppler: ((t: number) => number) | null = null;
-  private voices2 = new Map<Species, GullVoice>();
+  private voices2 = new Map<Species, CallVoice>();
   private voicesLoading = new Set<Species>();
   private answerDepth = 0;
   private draughtGain!: GainNode;
@@ -1000,7 +1002,8 @@ export class AudioEngine {
     this.calls++;
     const conf = VOICES[sp];
     if (!conf) return;
-    const gv = this.voices2.get(sp) ?? this.loadVoice(sp, conf);
+    let gv = this.voices2.get(sp) ?? this.loadVoice(sp, conf);
+    if (!gv && conf.make && this.ctx) { gv = conf.make(this.ctx); this.voices2.set(sp, gv); }
     if (!gv) return;
     const out0 = out, loud0 = loud;
     let doppler: Voice['doppler'] = null;
@@ -1018,7 +1021,7 @@ export class AudioEngine {
     }
     gv.call(conf.mix(mode ?? 'foraging'), t, loud * conf.gain, dest, Math.random, doppler);
     // birds in a colony set one another off: a call is taken up by neighbours (each in its own place) and the chorus builds
-    const catching = (sp === 'gull' && (mode === 'nesting' || mode === 'feeding')) || (sp === 'rook' && mode === 'noisy');
+    const catching = (sp === 'gull' && (mode === 'nesting' || mode === 'feeding')) || (sp === 'rook' && mode === 'noisy') || (sp === 'sparrow' && mode === 'murmuration');
     if (catching && !out0 && this.answerDepth < 3 && Math.random() < 0.55 - 0.15 * this.answerDepth) {
       this.answerDepth++;
       try { for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) this.bird(sp, t + rand(0.15, 1.4), loud0 * rand(0.7, 1), undefined, where, mode); } finally { this.answerDepth--; }

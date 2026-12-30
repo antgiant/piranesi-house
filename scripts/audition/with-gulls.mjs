@@ -53,10 +53,11 @@ import { wallPoint, headingOfMove } from '${ROOT}src/audio/pose';
 import { GullVoice } from '${ROOT}src/audio/gull/voice';
 import { parseLibrary } from '${ROOT}src/audio/gull/library';
 import { decodeSf, synthSf } from '${ROOT}src/audio/gull/sf';
+import { decodeTracks, synthTracks } from '${ROOT}src/audio/gull/tracks';
 import { vestibuleCell } from '${ROOT}src/world/layout';
 import { leaksOf } from '${ROOT}src/world/leaks';
 import { hydrologyAt } from '${ROOT}src/sim/hydrology';
-Object.assign(window as any, { AudioEngine, audioFor, createWorld, getHall, sceneAtWorldTime, MS, wallPoint, headingOfMove, vestibuleCell, leaksOf, hydrologyAt, GullVoice, parseLibrary, decodeSf, synthSf });
+Object.assign(window as any, { AudioEngine, audioFor, createWorld, getHall, sceneAtWorldTime, MS, wallPoint, headingOfMove, vestibuleCell, leaksOf, hydrologyAt, GullVoice, parseLibrary, decodeSf, decodeTracks, synthTracks, synthSf });
 `);
 execFileSync(`${ROOT}node_modules/.bin/esbuild`, [`${tmp}/entry.ts`, '--bundle', '--format=iife', `--outfile=${tmp}/w.js`, '--log-level=error']);
 const code = readFileSync(`${tmp}/w.js`, 'utf8');
@@ -121,7 +122,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
       if (mute.includes('tide')) a.tide = { ...a.tide, kind: 'none', gain: 0 };
     }
     if (stem === 'game') {                               // everything, with the gulls of the chosen situation
-      a.birds = { ...a.birds, mode: birdMode, perMinute: birdMode === 'nesting' || birdMode === 'noisy' ? 110 : 40, loudness: 0.7 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
+      a.birds = { ...a.birds, mode: birdMode, perMinute: species === 'blackbird' ? 12 : birdMode === 'nesting' || birdMode === 'noisy' ? 110 : 40, loudness: species === 'blackbird' ? 0.5 : 0.7 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
     } else {                                                    // the hall's own sounds, no birds
       a.birds = { ...a.birds, perMinute: 0 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
     }
@@ -134,7 +135,10 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   if (stem === 'game' && species !== 'sparrow') {
     const bin = atob(libB64), u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    e.voices2.set(species, new window.GullVoice(window.parseLibrary(u8, ...(species === 'rook' ? [['caw'], (b) => window.decodeSf(b)] : [])), ctx, species === 'rook' ? (n) => window.synthSf(n.recipe, { seed: 2 }) : undefined, species === 'rook' ? 120 : 450));
+    const bb = species === 'blackbird', rk = species === 'rook';
+    e.voices2.set(species, bb
+      ? new window.GullVoice(window.parseLibrary(u8, ['song', 'alarm'], (b, lv) => (lv === 9 ? window.decodeTracks(b) : window.decodeSf(b))), ctx, (n) => (n.level === 9 ? window.synthTracks(n.recipe) : window.synthSf(n.recipe, { seed: 2 })), 500, { ordered: ['song', 'alarm'], afterEnd: ['song'], bout: { song: [4, 9], alarm: [6, 20] } })
+      : new window.GullVoice(window.parseLibrary(u8, ...(rk ? [['caw'], (b) => window.decodeSf(b)] : [])), ctx, rk ? (n) => window.synthSf(n.recipe, { seed: 2 }) : undefined, rk ? 120 : 450));
   }
   if (stem === 'gull') {
     const bin = atob(gullB64), u8 = new Uint8Array(bin.length);
@@ -147,6 +151,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   if (species === 'sparrow') { const c = e.constructor; }
   const logs = []; const gvv = e.voices2.get(species); if (gvv) { const pl = gvv.play.bind(gvv); gvv.play = (plan, t, loud, out, dop) => { logs.push([+t.toFixed(1), +loud.toFixed(3), plan.notes.length, +plan.notes[0].gain.toFixed(2), +plan.notes[0].pitch.toFixed(3), plan.notes[0].at]); return pl(plan, t, loud, out, dop); }; }
   if (prewarm && gvv) for (const n of gvv.lib.notes) gvv.buffer(n);
+  if (species === 'blackbird') { const ob = e.bird.bind(e); e.bird = (sp, ...r) => ob('blackbird', ...r); }     // the sheltering scene picks sparrows and rooks too: here every call is the blackbird's
   const starts = []; const cbs = ctx.createBufferSource.bind(ctx); ctx.createBufferSource = () => { const n = cbs(); const st = n.start.bind(n); n.start = (w) => { starts.push(+(w ?? 0).toFixed(2)); return st(w); }; return n; };
   for (let t = 0; t < secs - 0.01; t += 0.2) {
     ctx.__t = t;

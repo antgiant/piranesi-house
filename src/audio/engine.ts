@@ -25,6 +25,7 @@ import type { BirdSeason } from '../sim/seasons';
 import { SparrowVoice, SPARROW_MIX, type CallVoice } from './sparrow/voice';
 import { GullVoice, MIX, type GullSituation } from './gull/voice';
 import { loadLibrary, type NoteDecoder } from './gull/library';
+import { decodeTracks, synthTracks } from './gull/tracks';
 import { decodeSf, synthSf } from './gull/sf';
 import type { LibNote } from './gull/library';
 import { REF_DISTANCE, airCutoffHz, bearingPosition, distanceOf, dopplerRatio, flybyPath, perchPosition, polar, positionAt, stageCell, toPolar, velocityOf, type Flyby, type Vec3 } from './spatial';
@@ -70,12 +71,17 @@ const FLIERS: Partial<Record<Species, { dur: number; speed: number; height: [num
 /** In these bird scenes the birds that can fly are overhead and moving; in the rest they are perched. */
 const FLYING_MODES: ReadonlySet<AudioScene['birds']['mode']> = new Set(['soaring', 'shore', 'feeding']);
 /** The species that have a voice built from measurements (design/birds-restart.md); the rest are silent until theirs is done. */
-interface VoiceConf { gain: number; make?: (ctx: BaseAudioContext) => CallVoice; file: string; kinds: readonly string[]; decode?: NoteDecoder; synth?: (n: LibNote) => Float32Array<ArrayBuffer>; highpass: number; mix: (mode: AudioScene['birds']['mode']) => Record<string, number> }
+interface VoiceConf { gain: number; make?: (ctx: BaseAudioContext) => CallVoice; file: string; kinds: readonly string[]; decode?: NoteDecoder; synth?: (n: LibNote) => Float32Array<ArrayBuffer>; highpass: number; opts?: { ordered?: readonly string[]; afterEnd?: readonly string[]; bout?: Record<string, [number, number]> }; mix: (mode: AudioScene['birds']['mode']) => Record<string, number> }
 /** A rook has one kind of call, the caw, with small differences in pitch and texture from bird to bird. */
 const ROOK_MIX: Record<string, number> = { caw: 1 };
+const BLACKBIRD_MIX: Record<string, number> = { song: 3, alarm: 1 };
+/** A strophe is four to nine motifs in order, its gaps counted from where the last motif ended; an alarm is a train of six to twenty notes at the real bird's pace. */
+const BLACKBIRD_OPTS = { ordered: ['song', 'alarm'], afterEnd: ['song'], bout: { song: [4, 9], alarm: [6, 20] } as Record<string, [number, number]> };
 const VOICES: Partial<Record<Species, VoiceConf>> = {
   gull: { gain: 0.7, file: 'gull.bin.gz', kinds: ['long', 'yow', 'kek', 'mew', 'beg', 'flight', 'alarm'], highpass: 450, mix: (m) => MIX[GULL_SITUATION[m] ?? 'flying'] },
   sparrow: { gain: 0.7, make: (c) => new SparrowVoice(c), file: '', kinds: [], highpass: 900, mix: (m) => SPARROW_MIX[m] ?? SPARROW_MIX.foraging! },
+  // the blackbird: song motifs (sinusoidal tracks, level byte 9) put together into a strophe, and the alarm train (the rook's fine model, level byte 2). Out of season speciesFor leaves the blackbird out altogether.
+  blackbird: { gain: 2.5, file: 'blackbird.bin.gz', kinds: ['song', 'alarm'], decode: (b, level) => (level === 9 ? decodeTracks(b) : decodeSf(b)), synth: (n) => (n.level === 9 ? synthTracks(n.recipe as never) : synthSf(n.recipe as never, { seed: 2 })), highpass: 500, opts: BLACKBIRD_OPTS, mix: () => BLACKBIRD_MIX },
   rook: { gain: 1, file: 'rook.bin.gz', kinds: ['caw'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2 }), highpass: 120, mix: () => ROOK_MIX },
 };
 /** Which of the gull's situations (how often each call kind is used) a bird scene is. */
@@ -988,7 +994,7 @@ export class AudioEngine {
     this.voicesLoading.add(sp);
     try {
       if (typeof document !== 'undefined' && typeof DecompressionStream !== 'undefined') {
-        loadLibrary(new URL(c.file, document.baseURI).href, c.kinds, c.decode).then((lib) => { const v = new GullVoice(lib, ctx, c.synth, c.highpass); this.voices2.set(sp, v); v.warmUp(); }).catch(() => { /* no voice for this species: the rest still plays */ });
+        loadLibrary(new URL(c.file, document.baseURI).href, c.kinds, c.decode).then((lib) => { const v = new GullVoice(lib, ctx, c.synth, c.highpass, c.opts); this.voices2.set(sp, v); v.warmUp(); }).catch(() => { /* no voice for this species: the rest still plays */ });
       }
     } catch { /* a page with no address (a test page): no bird voices */ }
     return undefined;

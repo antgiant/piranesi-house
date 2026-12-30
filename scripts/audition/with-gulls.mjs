@@ -1,0 +1,139 @@
+// Render a real hall through the real world, director and engine (offline, Chromium via Playwright), in one of two stems, so synthesised gull
+// calls can be heard IN the House: through its own reverb, high-cut and bass stage, among its own sea, tide, wind, falls and drips.
+//
+//   node scripts/audition/with-gulls.mjs <outdir> <name> <ambience|gull> <secs> <stairs|leaks> [gullWav] [seed]
+//
+//   ambience   everything the hall makes (sea, tide, wind, falls, leaks, doors, drips) and no birds.
+//   stairs     a stair hall with a tide draining down it, rain, leaks and doors: a busy mix. leaks: a big hall with drips and the sea: a quieter one.
+//   gull       only the gull clip (a 16-bit PCM stereo WAV, any rate), played into the engine's mix bus, with everything else muted.
+//
+// The engine is linear (no compressor), so ambience + gain x gull is exactly the mix with both on: the balance is chosen afterwards.
+// The listener stands still at one end of the hall (the same place every render). Writes a 32-bit float stereo 48 kHz WAV and prints the hall.
+// Reference recordings are never kept in the repository: the gull clips come from the scratch folder.
+import { createRequire } from 'node:module';
+import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url));
+const require = createRequire(ROOT);
+const { chromium } = require('playwright');
+const [, , outDir, name, stem, secsArg, scenario, gullPath, seed = 'the-house'] = process.argv;
+
+function readWav(path) {                                       // 16-bit PCM stereo -> interleaved float32, plus the rate
+  const b = readFileSync(path);
+  let p = 12, rate = 44100, ch = 2, data = null;
+  while (p < b.length - 8) {
+    const id = b.toString('ascii', p, p + 4), len = b.readUInt32LE(p + 4);
+    if (id === 'fmt ') { ch = b.readUInt16LE(p + 10); rate = b.readUInt32LE(p + 12); }
+    if (id === 'data') { data = b.subarray(p + 8, p + 8 + len); break; }
+    p += 8 + len + (len & 1);
+  }
+  const n = data.length / 2, f = new Float32Array(n);
+  for (let i = 0; i < n; i++) f[i] = data.readInt16LE(i * 2) / 32768;
+  return { rate, ch, f };
+}
+const gull = stem === 'gull' ? readWav(gullPath) : null;
+const gullB64 = gull ? Buffer.from(gull.f.buffer).toString('base64') : '';
+
+const tmp = mkdtempSync(`${tmpdir()}/withgulls-`);
+writeFileSync(`${tmp}/entry.ts`, `
+import { AudioEngine } from '${ROOT}src/audio/engine';
+import { audioFor } from '${ROOT}src/audio/director';
+import { createWorld } from '${ROOT}src/world/world';
+import { getHall } from '${ROOT}src/world/hall';
+import { sceneAtWorldTime } from '${ROOT}src/sim/scene';
+import { MS } from '${ROOT}src/sim/time';
+import { wallPoint, headingOfMove } from '${ROOT}src/audio/pose';
+import { vestibuleCell } from '${ROOT}src/world/layout';
+import { leaksOf } from '${ROOT}src/world/leaks';
+import { hydrologyAt } from '${ROOT}src/sim/hydrology';
+Object.assign(window as any, { AudioEngine, audioFor, createWorld, getHall, sceneAtWorldTime, MS, wallPoint, headingOfMove, vestibuleCell, leaksOf, hydrologyAt });
+`);
+execFileSync(`${ROOT}node_modules/.bin/esbuild`, [`${tmp}/entry.ts`, '--bundle', '--format=iife', `--outfile=${tmp}/w.js`, '--log-level=error']);
+const code = readFileSync(`${tmp}/w.js`, 'utf8');
+const browser = await chromium.launch();
+const page = await browser.newPage();
+await page.setContent('<html></html>');
+await page.addScriptTag({ content: code });
+const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullCh, scenario]) => {
+  let rs = 12345; Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
+  const w = createWorld(seed);
+  // the same halls as walk.mjs's "stairs" and "leaks" scenarios; the listener stands still at the far end
+  let pick = null, far, mid;
+  if (scenario === 'stairs') {
+    let best = -1;
+    for (let n = 1; n <= 24; n++) {
+      const v = vestibuleCell(w, n); if (!v) continue;
+      const hh = getHall(w, v.x, v.y, 1); if (!hh.stairs.length) continue;
+      for (let t = MS.hour; t < 60 * MS.day; t += 20 * MS.min) {
+        const sc = sceneAtWorldTime(w, v.x, v.y, 1, t, { forecast: false });
+        if (sc.tide.depthDm > 3 && sc.tide.depthDm < 12 && sc.tide.trend === 'falling') { const score = 20 - Math.abs(sc.tide.depthDm - 7) + 40 * hydrologyAt(w, t).streams; if (score > best) { best = score; pick = { x: v.x, y: v.y, t }; } }
+      }
+    }
+    if (!pick) return { error: 'no draining vestibule' };
+    const hh = getHall(w, pick.x, pick.y, 1), st = hh.stairs[0];
+    mid = wallPoint(hh, st.wall, st.pos);
+    far = { x: Math.max(2, Math.min(hh.xExtent - 2, hh.xExtent - mid.x)), y: Math.max(2, Math.min(hh.yExtent - 2, hh.yExtent - mid.y)) };
+  } else {
+    let bestD = -1;
+    for (let x = -14; x < 14; x++) for (let y = -14; y < 14; y++) {
+      const hh = getHall(w, x, y, 1);
+      if (hh.falls || hh.regions.drowned || hh.tags.includes('dark-hall') || hh.xExtent < 120 || hh.stairs.length) continue;
+      for (let t = 20 * MS.day; t < 200 * MS.day; t += 6 * MS.hour) { const d = hydrologyAt(w, t).dripping; if (d > bestD) { bestD = d; pick = { x, y, t }; } }
+      if (pick) break;
+    }
+    if (!pick) return { error: 'no suitable hall' };
+    const hh = getHall(w, pick.x, pick.y, 1);
+    const lk = leaksOf(w, hh).slice().sort((p, q) => q.perMin - p.perMin)[0];
+    far = { x: Math.max(3, lk.x - 38), y: Math.max(3, Math.min(hh.yExtent - 3, lk.y + 3)) };
+    mid = { x: lk.x, y: lk.y };
+  }
+  const h = getHall(w, pick.x, pick.y, 1);
+  const heading = headingOfMove(far, mid, 0);
+  const SR = 48000;
+  const OAC = window.OfflineAudioContext;
+  window.AudioContext = class extends OAC { constructor() { super(2, SR * secs, SR); this.__t = 0; Object.defineProperty(this, 'currentTime', { get: () => this.__t }); Object.defineProperty(this, 'state', { get: () => 'running' }); } resume() { return Promise.resolve(); } };
+  const e = new window.AudioEngine();
+  const sceneAt = (sec) => {
+    const a = audioFor(w, sceneAtWorldTime(w, pick.x, pick.y, 1, pick.t + sec * 1000), { pose: { x: far.x, y: far.y, heading }, facing: 'N' });
+    if (stem === 'gull') {                                      // everything else muted: only the gulls, through the hall
+      a.wind = { gain: 0, whistle: 0 }; a.birds = { ...a.birds, perMinute: 0 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
+      a.leaks = []; a.stairs = { ...a.stairs, flow: 0 }; a.falls = { ...a.falls, gain: 0 }; a.beds = []; a.portals = []; a.sea = { ...a.sea, gain: 0 };
+      a.rain = { gain: 0, onWater: 0 }; a.tide = { ...a.tide, kind: 'none', gain: 0 }; a.outside = null; a.thunder = 0;
+      a.water = { flow: 0, dripping: 0, overflow: 0, runoff: 0, streams: 0 };
+    } else {                                                    // the hall's own sounds, no birds
+      a.birds = { ...a.birds, perMinute: 0 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
+    }
+    return a;
+  };
+  const first = sceneAt(0);
+  e.setScene(first);
+  await e.start();
+  const ctx = e.ctx;
+  if (stem === 'gull') {
+    const bin = atob(gullB64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const fl = new Float32Array(u8.buffer), n = fl.length / gullCh;
+    const buf = ctx.createBuffer(2, n, gullRate);
+    for (let c = 0; c < 2; c++) { const d = buf.getChannelData(c); for (let i = 0; i < n; i++) d[i] = fl[i * gullCh + Math.min(c, gullCh - 1)]; }
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(e.bus); src.start(1.0);
+  }
+  for (let t = 0; t < secs - 0.01; t += 0.2) {
+    ctx.__t = t;
+    if (Math.abs(t - Math.round(t)) < 0.01) e.setScene(sceneAt(t));
+    e.tickEvents();
+  }
+  ctx.__t = 0;
+  const b = await ctx.startRendering();
+  const sc = first;
+  return { hall: { x: pick.x, y: pick.y, size: [Math.round(h.xExtent), Math.round(h.yExtent)], reverb: sc.reverb, sea: sc.sea.gain, tide: sc.tide.kind, rain: sc.rain.gain, stairs: sc.stairs.flow, wind: +sc.wind.gain.toFixed(2), falls: +sc.falls.gain.toFixed(2), portals: sc.portals.length, leaks: sc.leaks.length }, L: Array.from(b.getChannelData(0)), R: Array.from(b.getChannelData(1)), sr: SR };
+}, [stem, seed, +secsArg, gullB64, gull ? gull.rate : 0, gull ? gull.ch : 0, scenario]);
+if (r.error) { console.error(r.error); process.exit(1); }
+const n = r.L.length, buf = Buffer.alloc(44 + n * 8);
+buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 8, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(3, 20); buf.writeUInt16LE(2, 22); buf.writeUInt32LE(r.sr, 24); buf.writeUInt32LE(r.sr * 8, 28); buf.writeUInt16LE(8, 32); buf.writeUInt16LE(32, 34); buf.write('data', 36); buf.writeUInt32LE(n * 8, 40);
+for (let i = 0; i < n; i++) { buf.writeFloatLE(r.L[i], 44 + i * 8); buf.writeFloatLE(r.R[i], 48 + i * 8); }
+writeFileSync(`${outDir}/${name}.wav`, buf);
+console.log(JSON.stringify(r.hall));
+await browser.close();

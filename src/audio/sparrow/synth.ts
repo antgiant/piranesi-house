@@ -178,14 +178,24 @@ function rawCall(kind: SparrowCall, r: Rnd, pitch: number, urgency: number): Flo
 // ---- behaviour ------------------------------------------------------------------------------------------------
 
 export interface SparrowEvent { at: number; kind: SparrowCall; samples: Float32Array }
-/** A song bout: a male repeating the cheep monotonously (a steady rhythm with slow drift), at a nest site. */
-export function songBout(seed: number, n = 14, pitch = 1): SparrowEvent[] {
-  const r = mulberry32(seed), out: SparrowEvent[] = [];
-  let t = 0, gap = U(r, 0.38, 0.6), drift = 0;
-  for (let i = 0; i < n; i++) {
-    out.push({ at: t, kind: 'cheep', samples: level(cheep(r, pitch * (1 + 0.015 * gauss(r))), 0.22) });
-    drift = 0.7 * drift + 0.06 * gauss(r);
-    t += gap * Math.exp(drift);
+/** A song bout, timed as measured on real recordings (XC1103781, 1088280, 239375, 1138674): a single bird repeats the cheep at its own steady tempo (0.4 to 0.9 s; spacing varies by only 13 to 19 %,
+ * no drift), the loudness ramps slowly up and down (note to note about 15 %), a fifth of the cheeps are followed by a quick second cheep 0.09 to 0.16 s later, and a run of 5 to 14 ends in a pause of 1.5 to 4 s.
+ * One bird in four sings in pairs instead: two cheeps 0.1 to 0.16 s apart, then an irregular pause of 0.4 to 3 s. */
+export function songBout(seed: number, n = 16, pitch = 1): SparrowEvent[] {
+  const r = mulberry32(seed), out: SparrowEvent[] = [], pairs = r() < 0.25, tempo = U(r, 0.4, 0.9), doublet = U(r, 0.1, 0.25);
+  let t = 0, run = 0, runLen = 5 + Math.floor(r() * 10), ramp = r() * TAU;
+  const cheepAt = (at: number, g: number): void => { out.push({ at, kind: 'cheep', samples: level(cheep(r, pitch * (1 + 0.015 * gauss(r))), 0.22 * g) }); };
+  while (out.length < n) {
+    const g = Math.max(0.4, 1 + 0.25 * Math.sin(ramp) + 0.12 * gauss(r)); ramp += 0.35;
+    if (pairs) {
+      cheepAt(t, g); cheepAt(t + U(r, 0.1, 0.16), g * U(r, 0.8, 1));
+      t += U(r, 0.4, 3);
+      continue;
+    }
+    cheepAt(t, g);
+    if (r() < doublet) cheepAt(t + U(r, 0.09, 0.16), g * U(r, 0.7, 0.95));
+    run++;
+    if (run >= runLen) { run = 0; runLen = 5 + Math.floor(r() * 10); t += U(r, 1.5, 4); } else t += tempo * (1 + 0.15 * gauss(r));
   }
   return out;
 }

@@ -73,7 +73,8 @@ interface VoiceConf { gain: number; file: string; kinds: readonly string[]; deco
 const ROOK_MIX: Record<string, number> = { call: 0.62, flight: 0.14, alarm: 0.14, begging: 0.10 };
 const VOICES: Partial<Record<Species, VoiceConf>> = {
   gull: { gain: 5, file: 'gull.bin.gz', kinds: ['long', 'yow', 'kek', 'mew', 'beg', 'flight', 'alarm'], highpass: 450, mix: (m) => MIX[GULL_SITUATION[m] ?? 'flying'] },
-  rook: { gain: 8, file: 'rook.bin.gz', kinds: ['call', 'flight', 'alarm', 'begging'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2 }), highpass: 120, mix: () => ROOK_MIX },
+  // the rook is off until its voice is good enough (owner: the first version blurred the texture; see design/birds-restart.md step 8)
+  // rook: { gain: 8, file: 'rook.bin.gz', kinds: ['call', 'flight', 'alarm', 'begging'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2 }), highpass: 120, mix: () => ROOK_MIX },
 };
 /** Which of the gull's situations (how often each call kind is used) a bird scene is. */
 const GULL_SITUATION: Partial<Record<AudioScene['birds']['mode'], GullSituation>> = { soaring: 'flying', feeding: 'flying', shore: 'beach', nesting: 'nesting', chick: 'juvenile' };

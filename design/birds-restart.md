@@ -237,3 +237,10 @@ garbled the species and missed file 4, a second pass on the intro and the end wi
 - **Port.** `src/audio/gull/sf.ts` (against Python: look 0.987, level within 0.43 dB). Library and voice classes are now species-generic; the engine holds a table of species voices (`VOICES` in `engine.ts`) with file, kinds, mix and gain. The rook calls in the `noisy` scenes and in `sheltering`; a rookery is a colony (near and far birds, neighbours taking calls up).
 - **Size.** Total budget raised to 400 KB gzipped. Each species is about 70 to 110 KB; later ones should load on demand rather than at audio start.
 - Not yet heard by the owner when committed; if it is wrong in the game, set the rook's `gain` or remove its entry from `VOICES`.
+
+## Step 8: the rook was not good enough (owner feedback)
+
+- **Verdict.** The band-envelope rook "blurred a lot of texture that matters"; some sources were also low quality. The rook is switched off in the game (`VOICES` in `engine.ts`) until a better one is chosen.
+- **Why my score missed it.** The look score blurs the spectrograms. `bird_sf.texture()` is the unblurred measure (log spectrogram correlation and mean dB difference over the loud frames): the band model scores 0.83 to 0.92, a peaks-plus-floor model 0.90 to 0.96, and the full fine magnitudes 0.975 to 0.99.
+- **What fixed it.** (1) Keep the fine magnitudes (116 bins to 10 kHz, 86 Hz and 2.9 ms), not 24 band sums; (2) rebuild by forcing the magnitudes on a pulse-and-noise excitation and then 30 rounds of Griffin and Lim to make the spectrogram consistent; (3) choose sources by signal to noise and clean-note count, not by quality letter (`bird_train.py` output; best: caw 944398, 1027532, 674819; flight 546941, 469535; alarm 613580, 1019136; begging 143994, 497134).
+- **Cost per note (gzipped).** Band 1 KB; peaks-plus-floor about 3.3 KB; full about 7.8 KB. Owner to say which is the lowest that is good enough (comparison page).

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { parseLibrary } from '../src/audio/gull/library';
-import { synthNote } from '../src/audio/gull/note';
+import { synthNote, type Recipe } from '../src/audio/gull/note';
+import { decodeSf, synthSf } from '../src/audio/gull/sf';
 import { chooseKind, planCall, MIX } from '../src/audio/gull/voice';
 import { mulberry32 } from '../src/audio/gull/dsp';
 
@@ -17,8 +18,8 @@ describe('the shipped gull library', () => {
   });
   it('rebuilds a note as finite, audible sound of the stored length, the same every time for a seed', () => {
     for (const n of lib.notes.slice(0, 12)) {
-      const a = synthNote(n.recipe, { seed: 3 }), b = synthNote(n.recipe, { seed: 3 });
-      expect(a.length).toBe(n.recipe.n);
+      const a = synthNote(n.recipe as Recipe, { seed: 3 }), b = synthNote(n.recipe as Recipe, { seed: 3 });
+      expect(a.length).toBe((n.recipe as Recipe).n);
       let peak = 0;
       for (let i = 0; i < a.length; i++) { expect(Number.isFinite(a[i])).toBe(true); peak = Math.max(peak, Math.abs(a[i] as number)); }
       expect(peak).toBeGreaterThan(0.02); expect(peak).toBeLessThan(1);
@@ -28,7 +29,7 @@ describe('the shipped gull library', () => {
   it('has no energy below the wind band to speak of (the library was cleaned of wind and handling noise)', () => {
     let all = 0;
     for (const n of lib.notes.filter((x) => x.cls === 3).slice(0, 10)) {
-      const a = synthNote(n.recipe, { noise: 0 });
+      const a = synthNote(n.recipe as Recipe, { noise: 0 });
       for (let i = 0; i < a.length; i++) all += (a[i] as number) ** 2;
       expect(n.f0).toBeGreaterThan(500);
     }
@@ -57,9 +58,27 @@ describe('the gull\'s behaviour', () => {
   });
   it('uses the call kinds in the proportions of its situation: more begging and yow on a beach, begging by the young', () => {
     const rnd = mulberry32(9);
-    const share = (sit: keyof typeof MIX, k: string) => { let c = 0; for (let i = 0; i < 4000; i++) if (chooseKind(lib, sit, rnd) === k) c++; return c / 4000; };
+    const share = (sit: keyof typeof MIX, k: string) => { let c = 0; for (let i = 0; i < 4000; i++) if (chooseKind(lib, MIX[sit], rnd) === k) c++; return c / 4000; };
     expect(share('beach', 'beg') + share('beach', 'yow')).toBeGreaterThan(0.5);
     expect(share('juvenile', 'beg')).toBeGreaterThan(0.5);
     expect(share('nesting', 'long')).toBeGreaterThan(0.05);
+  });
+});
+
+describe('the rook library (a source-filter voice, same file format)', () => {
+  const rook = parseLibrary(new Uint8Array(gunzipSync(readFileSync('public/rook.bin.gz'))), ['call', 'flight', 'alarm', 'begging'], (b) => decodeSf(b));
+  it('has the four kinds of call, each with notes, and rebuilds them as finite, audible sound', () => {
+    expect(new Set(rook.voices.map((v) => v.kind))).toEqual(new Set(['call', 'flight', 'alarm', 'begging']));
+    for (const n of rook.notes.filter((_, i) => i % 7 === 0)) {
+      const a = synthSf(n.recipe as never, { seed: 1 });
+      expect(a.length).toBe((n.recipe as { n: number }).n);
+      let peak = 0;
+      for (let i = 0; i < a.length; i++) { expect(Number.isFinite(a[i])).toBe(true); peak = Math.max(peak, Math.abs(a[i] as number)); }
+      expect(peak).toBeGreaterThan(0.02); expect(peak).toBeLessThan(1.5);
+    }
+  });
+  it('plans a bout of rook calls from its own notes', () => {
+    const plan = planCall(rook, 'call', mulberry32(3), [1, 4], 'none');
+    expect(plan!.notes.length).toBeGreaterThanOrEqual(1);
   });
 });

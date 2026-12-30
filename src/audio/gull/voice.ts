@@ -3,19 +3,19 @@
 // class; short calls are bouts of notes with real gaps; each note follows the last by closeness in length, pitch and loudness (neighbours in real calls
 // are alike); pitch, level and timing drift slowly rather than jittering.
 import type { CallKind, GullLibrary, LibNote } from './library';
-import { SR, synthNote } from './note';
+import { SR, synthNote, type Recipe } from './note';
 import { gauss, mulberry32 } from './dsp';
 
 /** The situations that set how often each kind of call is used (the weights are from the flock model in scripts/birds/gull_flock.py). */
 export type GullSituation = 'flying' | 'nesting' | 'beach' | 'juvenile';
-export const MIX: Record<GullSituation, Partial<Record<CallKind, number>>> = {
+export const MIX: Record<GullSituation, Record<string, number>> = {
   flying: { yow: 0.25, beg: 0.22, flight: 0.18, kek: 0.12, mew: 0.18, alarm: 0.05 },
   nesting: { yow: 0.20, beg: 0.12, kek: 0.10, mew: 0.30, long: 0.14, alarm: 0.14 },
   beach: { yow: 0.28, beg: 0.30, kek: 0.10, mew: 0.20, long: 0.05, flight: 0.05, alarm: 0.02 },
   juvenile: { beg: 0.62, yow: 0.20, mew: 0.18 },
 };
 /** How many notes a bout of each short kind has, [lowest, highest]. */
-const BOUT: Record<CallKind, [number, number]> = { long: [9, 17], yow: [1, 3], kek: [2, 6], mew: [1, 4], beg: [3, 8], flight: [1, 3], alarm: [2, 5] };
+const BOUT: Record<string, [number, number]> = { long: [9, 17], yow: [1, 3], kek: [2, 6], mew: [1, 4], beg: [3, 8], flight: [1, 3], alarm: [2, 5] };
 
 export interface PlannedNote { note: LibNote; at: number; pitch: number; gain: number }
 export interface CallPlan { kind: CallKind; notes: PlannedNote[]; duration: number }
@@ -32,24 +32,24 @@ function weighted<T>(items: T[], w: (t: T) => number, rnd: () => number): T {
 }
 
 /** Choose the kind of the next call for a situation (undefined if the library has none of the wanted kinds). */
-export function chooseKind(lib: GullLibrary, situation: GullSituation, rnd: () => number): CallKind | undefined {
+export function chooseKind(lib: GullLibrary, mix: Record<string, number>, rnd: () => number): CallKind | undefined {
   const have = new Set(lib.voices.map((v) => v.kind));
-  const opts = (Object.entries(MIX[situation]) as [CallKind, number][]).filter(([k]) => have.has(k));
+  const opts = Object.entries(mix).filter(([k]) => have.has(k));
   if (!opts.length) return undefined;
   return weighted(opts, (o) => o[1], rnd)[0];
 }
 
 /** Plan one call of a kind: its notes, when each starts (seconds from the call's start), and how far each is moved in pitch and level. */
-export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number): CallPlan | undefined {
+export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number, bout?: [number, number], longKind = 'long'): CallPlan | undefined {
   const voices = lib.voices.filter((v) => v.kind === kind);
   if (!voices.length) return undefined;
   const voice = voices[Math.floor(rnd() * voices.length)] as (typeof voices)[number];
   const pool = lib.notes.filter((n) => n.voice === voice.id);
   if (!pool.length) return undefined;
-  const [lo, hi] = BOUT[kind];
+  const [lo, hi] = bout ?? BOUT[kind] ?? [1, 3];
   const rhythm = voice.rhythms.length ? (voice.rhythms[Math.floor(rnd() * voice.rhythms.length)] as number[]) : [];
   let count = Math.round(lo + rnd() * (hi - lo));
-  if (kind === 'long' && rhythm.length) count = Math.min(rhythm.length + 1, Math.max(lo, count));
+  if (kind === longKind && rhythm.length) count = Math.min(rhythm.length + 1, Math.max(lo, count));
   count = Math.max(1, count);
   const plan: PlannedNote[] = [];
   let prev: LibNote | undefined;
@@ -57,7 +57,7 @@ export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number): C
   let at = 0;
   const start = rhythm.length ? Math.floor(rnd() * Math.max(1, rhythm.length - count + 1)) : 0;
   for (let i = 0; i < count; i++) {
-    const want = kind === 'long' ? (i < 2 ? 0 : i >= count - 2 ? 2 : 1) : 3;
+    const want = kind === longKind ? (i < 2 ? 0 : i >= count - 2 ? 2 : 1) : 3;
     const cands = pool.filter((n) => n.cls === want);
     const from = cands.length ? cands : pool;
     const note = prev ? weighted(from, (n) => Math.exp(-dist(prev as LibNote, n) * 1.6) + 0.02, rnd) : from[Math.floor(rnd() * from.length)] as LibNote;
@@ -65,7 +65,7 @@ export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number): C
     level = 0.7 * level + 1.2 * gauss(rnd);
     plan.push({ note, at, pitch: Math.exp(pitch), gain: 10 ** (level / 20) });
     // the gap to the next note: a real gap of this voice, kept in order for a long call (it slows toward the end), shuffled a little for the rest
-    const g = rhythm.length ? (rhythm[(kind === 'long' ? start + i : start + Math.floor(rnd() * rhythm.length)) % rhythm.length] as number) : note.dur + 0.15;
+    const g = rhythm.length ? (rhythm[(kind === longKind ? start + i : start + Math.floor(rnd() * rhythm.length)) % rhythm.length] as number) : note.dur + 0.15;
     drift = 0.6 * drift + 0.02 * gauss(rnd);
     at += Math.max(note.dur * 0.55, g * Math.exp(drift));
     prev = note;
@@ -74,13 +74,18 @@ export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number): C
   return { kind, notes: plan, duration: last.at + last.note.dur };
 }
 
+/** Rebuild one library note as samples. */
+export type NoteSynth = (n: LibNote) => Float32Array<ArrayBuffer>;
+const gullSynth: NoteSynth = (n) => synthNote(n.recipe as Recipe, { seed: 2 });
+
 /** Holds the library and the rebuilt notes (made the first time each is wanted, then kept), and plays planned calls into a Web Audio graph. */
 export class GullVoice {
   private cache = new Map<LibNote, AudioBuffer>();
   private warmQueue: LibNote[];
   private warmTimer: ReturnType<typeof setTimeout> | undefined;
   private seedN = 1;
-  constructor(readonly lib: GullLibrary, private ctx: BaseAudioContext) { this.warmQueue = [...lib.notes]; }
+  /** `mix` gives the kinds' weights for a situation; `synth` rebuilds a note (the gull's by default). */
+  constructor(readonly lib: GullLibrary, private ctx: BaseAudioContext, private synth: NoteSynth = gullSynth, private highpass = 450) { this.warmQueue = [...lib.notes]; }
 
   /** Rebuild every note a little at a time while the page is idle, so a call never has to wait for its notes. */
   warmUp(): void {
@@ -98,7 +103,7 @@ export class GullVoice {
   buffer(n: LibNote): AudioBuffer {
     let b = this.cache.get(n);
     if (!b) {
-      const pcm = synthNote(n.recipe, { seed: 2 + this.seedN++ });
+      const pcm = this.synth(n);
       b = this.ctx.createBuffer(1, pcm.length, SR);
       b.copyToChannel(pcm, 0);
       this.cache.set(n, b);
@@ -113,7 +118,7 @@ export class GullVoice {
   play(plan: CallPlan, t: number, loud: number, out: AudioNode, doppler?: ((t: number) => number) | null): number {
     const ctx = this.ctx;
     const hp = ctx.createBiquadFilter();
-    hp.type = 'highpass'; hp.frequency.value = 450; hp.Q.value = 0.707;
+    hp.type = 'highpass'; hp.frequency.value = this.highpass; hp.Q.value = 0.707;
     const bus = ctx.createGain();
     bus.gain.value = loud;
     hp.connect(bus).connect(out);
@@ -133,9 +138,9 @@ export class GullVoice {
     return plan.duration;
   }
 
-  /** Plan and play one call of a situation. Returns its length in seconds (0 if nothing could be made). */
-  call(situation: GullSituation, t: number, loud: number, out: AudioNode, rnd: () => number, doppler?: ((t: number) => number) | null, kind?: CallKind): number {
-    const k = kind ?? chooseKind(this.lib, situation, rnd);
+  /** Plan and play one call of a mix of kinds. Returns its length in seconds (0 if nothing could be made). */
+  call(mix: Record<string, number>, t: number, loud: number, out: AudioNode, rnd: () => number, doppler?: ((t: number) => number) | null, kind?: CallKind): number {
+    const k = kind ?? chooseKind(this.lib, mix, rnd);
     const plan = k && planCall(this.lib, k, rnd);
     return plan ? this.play(plan, t, loud, out, doppler) : 0;
   }

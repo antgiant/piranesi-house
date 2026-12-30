@@ -37,7 +37,8 @@ function readWav(path) {                                       // 16-bit PCM ste
   return { rate, ch, f };
 }
 const gull = stem === 'gull' ? readWav(gullPath) : null;
-const libB64 = stem === 'game' ? gunzipSync(readFileSync(ROOT + 'public/gull.bin.gz')).toString('base64') : '';
+const species = (process.env.SPECIES ?? 'gull');
+const libB64 = stem === 'game' ? gunzipSync(readFileSync(ROOT + `public/${species}.bin.gz`)).toString('base64') : '';
 const gullB64 = gull ? Buffer.from(gull.f.buffer).toString('base64') : '';
 
 const tmp = mkdtempSync(`${tmpdir()}/withgulls-`);
@@ -51,10 +52,11 @@ import { MS } from '${ROOT}src/sim/time';
 import { wallPoint, headingOfMove } from '${ROOT}src/audio/pose';
 import { GullVoice } from '${ROOT}src/audio/gull/voice';
 import { parseLibrary } from '${ROOT}src/audio/gull/library';
+import { decodeSf, synthSf } from '${ROOT}src/audio/gull/sf';
 import { vestibuleCell } from '${ROOT}src/world/layout';
 import { leaksOf } from '${ROOT}src/world/leaks';
 import { hydrologyAt } from '${ROOT}src/sim/hydrology';
-Object.assign(window as any, { AudioEngine, audioFor, createWorld, getHall, sceneAtWorldTime, MS, wallPoint, headingOfMove, vestibuleCell, leaksOf, hydrologyAt, GullVoice, parseLibrary });
+Object.assign(window as any, { AudioEngine, audioFor, createWorld, getHall, sceneAtWorldTime, MS, wallPoint, headingOfMove, vestibuleCell, leaksOf, hydrologyAt, GullVoice, parseLibrary, decodeSf, synthSf });
 `);
 execFileSync(`${ROOT}node_modules/.bin/esbuild`, [`${tmp}/entry.ts`, '--bundle', '--format=iife', `--outfile=${tmp}/w.js`, '--log-level=error']);
 const code = readFileSync(`${tmp}/w.js`, 'utf8');
@@ -62,7 +64,7 @@ const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.setContent('<html></html>');
 await page.addScriptTag({ content: code });
-const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullCh, scenario, libB64, birdMode]) => {
+const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullCh, scenario, libB64, birdMode, species]) => {
   let rs = 12345; Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
   const w = createWorld(seed);
   // the same halls as walk.mjs's "stairs" and "leaks" scenarios; the listener stands still at the far end
@@ -109,7 +111,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
       a.rain = { gain: 0, onWater: 0 }; a.tide = { ...a.tide, kind: 'none', gain: 0 }; a.outside = null; a.thunder = 0;
       a.water = { flow: 0, dripping: 0, overflow: 0, runoff: 0, streams: 0 };
     } else if (stem === 'game') {                               // everything, with the gulls of the chosen situation
-      a.birds = { ...a.birds, mode: birdMode, perMinute: birdMode === 'nesting' ? 110 : 40, loudness: 0.7 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
+      a.birds = { ...a.birds, mode: birdMode, perMinute: birdMode === 'nesting' || birdMode === 'noisy' ? 110 : 40, loudness: 0.7 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
     } else {                                                    // the hall's own sounds, no birds
       a.birds = { ...a.birds, perMinute: 0 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
     }
@@ -122,7 +124,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   if (stem === 'game') {
     const bin = atob(libB64), u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    e.gull = new window.GullVoice(window.parseLibrary(u8), ctx);
+    e.voices2.set(species, new window.GullVoice(window.parseLibrary(u8, ...(species === 'rook' ? [['call','flight','alarm','begging'], (b) => window.decodeSf(b)] : [])), ctx, species === 'rook' ? (n) => window.synthSf(n.recipe, { seed: 2 }) : undefined, species === 'rook' ? 120 : 450));
   }
   if (stem === 'gull') {
     const bin = atob(gullB64), u8 = new Uint8Array(bin.length);
@@ -141,7 +143,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   const b = await ctx.startRendering();
   const sc = first;
   const calls = e.stats().calls; return { calls, hall: { x: pick.x, y: pick.y, size: [Math.round(h.xExtent), Math.round(h.yExtent)], reverb: sc.reverb, sea: sc.sea.gain, tide: sc.tide.kind, rain: sc.rain.gain, stairs: sc.stairs.flow, wind: +sc.wind.gain.toFixed(2), falls: +sc.falls.gain.toFixed(2), portals: sc.portals.length, leaks: sc.leaks.length }, L: Array.from(b.getChannelData(0)), R: Array.from(b.getChannelData(1)), sr: SR };
-}, [stem, seed, +secsArg, gullB64, gull ? gull.rate : 0, gull ? gull.ch : 0, scenario, libB64, gullPath]);
+}, [stem, seed, +secsArg, gullB64, gull ? gull.rate : 0, gull ? gull.ch : 0, scenario, libB64, gullPath, species]);
 if (r.error) { console.error(r.error); process.exit(1); }
 const n = r.L.length, buf = Buffer.alloc(44 + n * 8);
 buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 8, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(3, 20); buf.writeUInt16LE(2, 22); buf.writeUInt32LE(r.sr, 24); buf.writeUInt32LE(r.sr * 8, 28); buf.writeUInt16LE(8, 32); buf.writeUInt16LE(32, 34); buf.write('data', 36); buf.writeUInt32LE(n * 8, 40);

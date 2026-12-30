@@ -9,7 +9,8 @@ from scipy.signal import stft
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import gull_resynth as G
 
-LV = {1: dict(dt=2, sh=0.5, de=4, se=0.5, nb=24), 2: dict(dt=3, sh=1.0, de=8, se=1.0, nb=24), 3: dict(dt=6, sh=1.5, de=16, se=1.5, nb=12)}
+LV = {1: dict(dt=2, sh=0.5, de=4, se=0.5, nb=24), 2: dict(dt=3, sh=1.0, de=8, se=1.0, nb=24), 3: dict(dt=6, sh=1.5, de=16, se=1.5, nb=12),
+      4: dict(dt=8, sh=2.0, de=24, se=2.0, nb=8), 5: dict(dt=10, sh=2.5, de=32, se=2.5, nb=6)}
 HR, ER = 100.0, 110.0                                          # dB range stored for harmonics and noise
 EDGES = np.geomspace(250, 12000, 25)
 CENT = np.sqrt(EDGES[:-1] * EDGES[1:])
@@ -90,7 +91,7 @@ if __name__ == '__main__':
     good = [n for n in lib['notes'] if n['good']]
     rng = np.random.default_rng(3)
     pick = [good[i] for i in rng.choice(len(good), min(m, len(good)), replace=False)]
-    for lv in (1, 2, 3):
+    for lv in (3, 4, 5):
         blobs = [encode(n['recipe'], lv) for n in pick]
         one = np.mean([len(gzip.compress(b, 9)) for b in blobs])
         allgz = len(gzip.compress(b''.join(blobs), 9))

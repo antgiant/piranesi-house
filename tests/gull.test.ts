@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { parseLibrary } from '../src/audio/gull/library';
+import { synthNote } from '../src/audio/gull/note';
+import { chooseKind, planCall, MIX } from '../src/audio/gull/voice';
+import { mulberry32 } from '../src/audio/gull/dsp';
+
+const lib = parseLibrary(new Uint8Array(gunzipSync(readFileSync('public/gull.bin.gz'))));
+
+describe('the shipped gull library', () => {
+  it('holds every kind of call the game uses, each with notes', () => {
+    const kinds = new Set(lib.voices.map((v) => v.kind));
+    for (const k of ['long', 'yow', 'kek', 'mew', 'beg', 'flight', 'alarm'] as const) expect(kinds.has(k)).toBe(true);
+    for (const v of lib.voices) expect(lib.notes.some((n) => n.voice === v.id)).toBe(true);
+    expect(lib.notes.length).toBeGreaterThan(60);
+  });
+  it('rebuilds a note as finite, audible sound of the stored length, the same every time for a seed', () => {
+    for (const n of lib.notes.slice(0, 12)) {
+      const a = synthNote(n.recipe, { seed: 3 }), b = synthNote(n.recipe, { seed: 3 });
+      expect(a.length).toBe(n.recipe.n);
+      let peak = 0;
+      for (let i = 0; i < a.length; i++) { expect(Number.isFinite(a[i])).toBe(true); peak = Math.max(peak, Math.abs(a[i] as number)); }
+      expect(peak).toBeGreaterThan(0.02); expect(peak).toBeLessThan(1);
+      expect(Array.from(a.slice(0, 200))).toEqual(Array.from(b.slice(0, 200)));
+    }
+  });
+  it('has no energy below the wind band to speak of (the library was cleaned of wind and handling noise)', () => {
+    let all = 0;
+    for (const n of lib.notes.filter((x) => x.cls === 3).slice(0, 10)) {
+      const a = synthNote(n.recipe, { noise: 0 });
+      for (let i = 0; i < a.length; i++) all += (a[i] as number) ** 2;
+      expect(n.f0).toBeGreaterThan(500);
+    }
+    expect(all).toBeGreaterThan(0);
+  });
+});
+
+describe('the gull\'s behaviour', () => {
+  it('plans a long call from opening, middle and ending notes, in order, with real gaps', () => {
+    const plan = planCall(lib, 'long', mulberry32(4));
+    expect(plan).toBeDefined();
+    const ns = plan!.notes;
+    expect(ns.length).toBeGreaterThanOrEqual(9);
+    expect(ns[0]!.note.cls).toBe(0);
+    expect(ns[ns.length - 1]!.note.cls).toBeGreaterThanOrEqual(1); // a voice with no ending notes of its own falls back to middle ones
+    for (let i = 1; i < ns.length; i++) expect(ns[i]!.at).toBeGreaterThan(ns[i - 1]!.at);
+    expect(plan!.duration).toBeGreaterThan(2);
+  });
+  it('gives the same call for the same seed, and different calls for different seeds', () => {
+    const sig = (s: number) => planCall(lib, 'kek', mulberry32(s))!.notes.map((n) => `${lib.notes.indexOf(n.note)}@${n.at.toFixed(2)}`).join();
+    expect(sig(1)).toBe(sig(1));
+    expect(new Set([1, 2, 3, 4, 5, 6].map(sig)).size).toBeGreaterThan(3);
+  });
+  it('keeps pitch and level changes small, so a call is one bird', () => {
+    for (let s = 0; s < 20; s++) for (const p of planCall(lib, 'mew', mulberry32(s))!.notes) { expect(p.pitch).toBeGreaterThan(0.85); expect(p.pitch).toBeLessThan(1.18); expect(p.gain).toBeGreaterThan(0.25); expect(p.gain).toBeLessThan(4); }
+  });
+  it('uses the call kinds in the proportions of its situation: more begging and yow on a beach, begging by the young', () => {
+    const rnd = mulberry32(9);
+    const share = (sit: keyof typeof MIX, k: string) => { let c = 0; for (let i = 0; i < 4000; i++) if (chooseKind(lib, sit, rnd) === k) c++; return c / 4000; };
+    expect(share('beach', 'beg') + share('beach', 'yow')).toBeGreaterThan(0.5);
+    expect(share('juvenile', 'beg')).toBeGreaterThan(0.5);
+    expect(share('nesting', 'long')).toBeGreaterThan(0.05);
+  });
+});

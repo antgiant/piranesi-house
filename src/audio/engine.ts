@@ -22,6 +22,8 @@ import { Sea } from './sea';
 import type { AudioScene, Bearing, Bed, Leak, Portal, Surface } from './director';
 import { wantsMediaElement } from './background';
 import type { BirdSeason } from '../sim/seasons';
+import { GullVoice, type GullSituation } from './gull/voice';
+import { loadLibrary } from './gull/library';
 import { REF_DISTANCE, airCutoffHz, bearingPosition, distanceOf, dopplerRatio, flybyPath, perchPosition, polar, positionAt, stageCell, toPolar, velocityOf, type Flyby, type Vec3 } from './spatial';
 
 export type Species = 'buzzard' | 'chick' | 'sparrow' | 'gull' | 'rook' | 'albatross' | 'flock' | 'rustle' | 'blackbird' | 'owl';
@@ -57,6 +59,15 @@ const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 
 /** Where a sound comes from. A number is the old -1..1 left/right pan (placed on an arc in front); 0 is "everywhere", unplaced. */
 export type Place = number | Vec3;
+
+/** Species that cross the sky while they call, how long the call is tracked for, and how fast they fly (m/s). */
+const FLIERS: Partial<Record<Species, { dur: number; speed: number; height: [number, number] }>> = {
+  gull: { dur: 3.2, speed: 11, height: [5, 18] },
+};
+/** In these bird scenes the birds that can fly are overhead and moving; in the rest they are perched. */
+const FLYING_MODES: ReadonlySet<AudioScene['birds']['mode']> = new Set(['soaring', 'shore', 'feeding']);
+/** Which of the gull's situations (how often each call kind is used) a bird scene is. */
+const GULL_SITUATION: Partial<Record<AudioScene['birds']['mode'], GullSituation>> = { soaring: 'flying', feeding: 'flying', shore: 'beach', nesting: 'nesting', chick: 'juvenile' };
 
 const FEET: Vec3 = { x: 0, y: -1.5, z: -0.4 };
 
@@ -138,6 +149,8 @@ export class AudioEngine {
   private stage = new Map<string, GainNode>();
   /** While a moving bird's call is being scheduled, the pitch ratio at a given time; applied by tone() and burst(). */
   private doppler: ((t: number) => number) | null = null;
+  private gull: GullVoice | null = null;
+  private answerDepth = 0;
   private draughtGain!: GainNode;
   private hissGain!: GainNode;
   private ringGain!: GainNode;
@@ -264,6 +277,12 @@ export class AudioEngine {
     const ctx = new AC();
     this.ctx = ctx;
     this.setupListener();
+    // the gulls' notes: fetched once, then rebuilt a few at a time while idle; a call before they are ready is just not made
+    try {
+      if (typeof document !== 'undefined' && typeof DecompressionStream !== 'undefined') {
+        loadLibrary(new URL('gull.bin.gz', document.baseURI).href).then((lib) => { this.gull = new GullVoice(lib, ctx); this.gull.warmUp(); }).catch(() => { /* no gulls: the rest still plays */ });
+      }
+    } catch { /* a page with no address (a test page): no gulls */ }
     this.master = ctx.createGain();
     this.master.gain.value = this.muted ? 0 : this.volume;
     this.lowpass = ctx.createBiquadFilter();
@@ -956,11 +975,33 @@ export class AudioEngine {
   }
 
   /**
-   * A bird call. None is made: the birds' voices were removed while their model is rebuilt from the beginning (design/birds-restart.md). The scene still says which birds are here and the narrator still describes them;
-   * the scheduling above still calls this, so a new voice has one place to go.
+   * A bird call. Gulls have a voice (src/audio/gull/: notes rebuilt from measured recipes, put together by the gull's behaviour); the other birds are silent
+   * until theirs is rebuilt too (design/birds-restart.md). The scene still says which birds are here and the narrator still describes them.
    */
-  private bird(_sp: Species, _t: number, _loud: number, _out?: AudioNode, _where?: 'fly' | Vec3 | Flyby, _mode?: AudioScene['birds']['mode']): void {
+  private bird(sp: Species, t: number, loud: number, out?: AudioNode, where?: 'fly' | Vec3 | Flyby, mode?: AudioScene['birds']['mode']): void {
     this.calls++;
+    const gv = this.gull;
+    if (sp !== 'gull' || !gv) return;
+    const out0 = out, loud0 = loud;
+    let doppler: Voice['doppler'] = null;
+    let dest = out;
+    if (!dest) {
+      const fl = FLIERS.gull as NonNullable<(typeof FLIERS)['gull']>;
+      const flies = where === 'fly' || (!where && mode !== undefined && FLYING_MODES.has(mode));
+      const flight = (): Flyby => flybyPath(Math.random, { dur: fl.dur, speed: fl.speed, closest: [3, 12], height: fl.height });
+      // a colony fills the cliff: near birds and far ones (4 to 120 m), so the far ones make the diffuse bed
+      const at: Vec3 | Flyby = where && where !== 'fly' ? where : flies ? flight() : mode === 'nesting' ? (() => { const d = 4 * Math.pow(30, Math.random()); loud *= Math.pow(d / 4, 0.75); return perchPosition(Math.random, [0, 30], [d, d]); })() : perchPosition(Math.random);
+      const voice = this.voice(t, at, 4);
+      dest = voice.input;
+      doppler = voice.doppler;
+    }
+    const situation = (mode && GULL_SITUATION[mode]) || 'flying';
+    gv.call(situation, t, loud * 5, dest, Math.random, doppler);
+    // gulls in a colony set one another off: a call is taken up by neighbours (each in its own place) and the chorus builds
+    if ((mode === 'nesting' || mode === 'feeding') && !out0 && this.answerDepth < 3 && Math.random() < 0.55 - 0.15 * this.answerDepth) {
+      this.answerDepth++;
+      try { for (let i = 0, n = 1 + Math.floor(Math.random() * 3); i < n; i++) this.bird(sp, t + rand(0.15, 1.4), loud0 * rand(0.7, 1), undefined, where, mode); } finally { this.answerDepth--; }
+    }
   }
 
   /**

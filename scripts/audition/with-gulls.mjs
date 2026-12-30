@@ -1,10 +1,11 @@
 // Render a real hall through the real world, director and engine (offline, Chromium via Playwright), in one of two stems, so synthesised gull
 // calls can be heard IN the House: through its own reverb, high-cut and bass stage, among its own sea, tide, wind, falls and drips.
 //
-//   node scripts/audition/with-gulls.mjs <outdir> <name> <ambience|gull> <secs> <stairs|leaks> [gullWav] [seed]
+//   node scripts/audition/with-gulls.mjs <outdir> <name> <ambience|gull|game> <secs> <stairs|leaks> [gullWav|birdMode] [seed]
 //
 //   ambience   everything the hall makes (sea, tide, wind, falls, leaks, doors, drips) and no birds.
 //   stairs     a stair hall with a tide draining down it, rain, leaks and doors: a busy mix. leaks: a big hall with drips and the sea: a quieter one.
+//   game       the engine's own gulls (the shipped library, public/gull.bin.gz) calling in the situation named instead of a wav: soaring, shore, nesting, chick or feeding, with the hall's sounds on
 //   gull       only the gull clip (a 16-bit PCM stereo WAV, any rate), played into the engine's mix bus, with everything else muted.
 //
 // The engine is linear (no compressor), so ambience + gain x gull is exactly the mix with both on: the balance is chosen afterwards.
@@ -12,6 +13,7 @@
 // Reference recordings are never kept in the repository: the gull clips come from the scratch folder.
 import { createRequire } from 'node:module';
 import { readFileSync, writeFileSync, mkdtempSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -35,6 +37,7 @@ function readWav(path) {                                       // 16-bit PCM ste
   return { rate, ch, f };
 }
 const gull = stem === 'gull' ? readWav(gullPath) : null;
+const libB64 = stem === 'game' ? gunzipSync(readFileSync(ROOT + 'public/gull.bin.gz')).toString('base64') : '';
 const gullB64 = gull ? Buffer.from(gull.f.buffer).toString('base64') : '';
 
 const tmp = mkdtempSync(`${tmpdir()}/withgulls-`);
@@ -46,10 +49,12 @@ import { getHall } from '${ROOT}src/world/hall';
 import { sceneAtWorldTime } from '${ROOT}src/sim/scene';
 import { MS } from '${ROOT}src/sim/time';
 import { wallPoint, headingOfMove } from '${ROOT}src/audio/pose';
+import { GullVoice } from '${ROOT}src/audio/gull/voice';
+import { parseLibrary } from '${ROOT}src/audio/gull/library';
 import { vestibuleCell } from '${ROOT}src/world/layout';
 import { leaksOf } from '${ROOT}src/world/leaks';
 import { hydrologyAt } from '${ROOT}src/sim/hydrology';
-Object.assign(window as any, { AudioEngine, audioFor, createWorld, getHall, sceneAtWorldTime, MS, wallPoint, headingOfMove, vestibuleCell, leaksOf, hydrologyAt });
+Object.assign(window as any, { AudioEngine, audioFor, createWorld, getHall, sceneAtWorldTime, MS, wallPoint, headingOfMove, vestibuleCell, leaksOf, hydrologyAt, GullVoice, parseLibrary });
 `);
 execFileSync(`${ROOT}node_modules/.bin/esbuild`, [`${tmp}/entry.ts`, '--bundle', '--format=iife', `--outfile=${tmp}/w.js`, '--log-level=error']);
 const code = readFileSync(`${tmp}/w.js`, 'utf8');
@@ -57,7 +62,7 @@ const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.setContent('<html></html>');
 await page.addScriptTag({ content: code });
-const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullCh, scenario]) => {
+const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullCh, scenario, libB64, birdMode]) => {
   let rs = 12345; Math.random = () => { rs = (Math.imul(rs, 1664525) + 1013904223) >>> 0; return rs / 4294967296; };
   const w = createWorld(seed);
   // the same halls as walk.mjs's "stairs" and "leaks" scenarios; the listener stands still at the far end
@@ -103,6 +108,8 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
       a.leaks = []; a.stairs = { ...a.stairs, flow: 0 }; a.falls = { ...a.falls, gain: 0 }; a.beds = []; a.portals = []; a.sea = { ...a.sea, gain: 0 };
       a.rain = { gain: 0, onWater: 0 }; a.tide = { ...a.tide, kind: 'none', gain: 0 }; a.outside = null; a.thunder = 0;
       a.water = { flow: 0, dripping: 0, overflow: 0, runoff: 0, streams: 0 };
+    } else if (stem === 'game') {                               // everything, with the gulls of the chosen situation
+      a.birds = { ...a.birds, mode: birdMode, perMinute: birdMode === 'nesting' ? 110 : 40, loudness: 0.7 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
     } else {                                                    // the hall's own sounds, no birds
       a.birds = { ...a.birds, perMinute: 0 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
     }
@@ -112,6 +119,11 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   e.setScene(first);
   await e.start();
   const ctx = e.ctx;
+  if (stem === 'game') {
+    const bin = atob(libB64), u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    e.gull = new window.GullVoice(window.parseLibrary(u8), ctx);
+  }
   if (stem === 'gull') {
     const bin = atob(gullB64), u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
@@ -128,12 +140,12 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   ctx.__t = 0;
   const b = await ctx.startRendering();
   const sc = first;
-  return { hall: { x: pick.x, y: pick.y, size: [Math.round(h.xExtent), Math.round(h.yExtent)], reverb: sc.reverb, sea: sc.sea.gain, tide: sc.tide.kind, rain: sc.rain.gain, stairs: sc.stairs.flow, wind: +sc.wind.gain.toFixed(2), falls: +sc.falls.gain.toFixed(2), portals: sc.portals.length, leaks: sc.leaks.length }, L: Array.from(b.getChannelData(0)), R: Array.from(b.getChannelData(1)), sr: SR };
-}, [stem, seed, +secsArg, gullB64, gull ? gull.rate : 0, gull ? gull.ch : 0, scenario]);
+  const calls = e.stats().calls; return { calls, hall: { x: pick.x, y: pick.y, size: [Math.round(h.xExtent), Math.round(h.yExtent)], reverb: sc.reverb, sea: sc.sea.gain, tide: sc.tide.kind, rain: sc.rain.gain, stairs: sc.stairs.flow, wind: +sc.wind.gain.toFixed(2), falls: +sc.falls.gain.toFixed(2), portals: sc.portals.length, leaks: sc.leaks.length }, L: Array.from(b.getChannelData(0)), R: Array.from(b.getChannelData(1)), sr: SR };
+}, [stem, seed, +secsArg, gullB64, gull ? gull.rate : 0, gull ? gull.ch : 0, scenario, libB64, gullPath]);
 if (r.error) { console.error(r.error); process.exit(1); }
 const n = r.L.length, buf = Buffer.alloc(44 + n * 8);
 buf.write('RIFF', 0); buf.writeUInt32LE(36 + n * 8, 4); buf.write('WAVEfmt ', 8); buf.writeUInt32LE(16, 16); buf.writeUInt16LE(3, 20); buf.writeUInt16LE(2, 22); buf.writeUInt32LE(r.sr, 24); buf.writeUInt32LE(r.sr * 8, 28); buf.writeUInt16LE(8, 32); buf.writeUInt16LE(32, 34); buf.write('data', 36); buf.writeUInt32LE(n * 8, 40);
 for (let i = 0; i < n; i++) { buf.writeFloatLE(r.L[i], 44 + i * 8); buf.writeFloatLE(r.R[i], 48 + i * 8); }
 writeFileSync(`${outDir}/${name}.wav`, buf);
-console.log(JSON.stringify(r.hall));
+console.log(JSON.stringify(r.hall)); console.log('bird calls scheduled:', r.calls);
 await browser.close();

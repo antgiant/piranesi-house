@@ -1019,7 +1019,9 @@ export class AudioEngine {
       dest = voice.input;
       doppler = voice.doppler;
     }
-    gv.call(conf.mix(mode ?? 'foraging'), t, loud * conf.gain, dest, Math.random, doppler);
+    // how stirred the colony is (rooks): mostly calm, sometimes alarmed, and a call taken up by neighbours is more urgent than the first
+    const arousal = sp === 'rook' ? Math.min(1, 0.05 + 0.35 * Math.random() ** 2 + 0.3 * this.answerDepth + (Math.random() < 0.08 ? 0.5 : 0)) : undefined;
+    gv.call(conf.mix(mode ?? 'foraging'), t, loud * conf.gain, dest, Math.random, doppler, undefined, arousal);
     // birds in a colony set one another off: a call is taken up by neighbours (each in its own place) and the chorus builds
     const catching = (sp === 'gull' && (mode === 'nesting' || mode === 'feeding')) || (sp === 'rook' && mode === 'noisy') || (sp === 'sparrow' && mode === 'murmuration');
     if (catching && !out0 && this.answerDepth < 3 && Math.random() < 0.55 - 0.15 * this.answerDepth) {

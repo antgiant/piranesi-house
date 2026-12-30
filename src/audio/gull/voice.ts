@@ -40,15 +40,22 @@ export function chooseKind(lib: GullLibrary, mix: Record<string, number>, rnd: (
 }
 
 /** Plan one call of a kind: its notes, when each starts (seconds from the call's start), and how far each is moved in pitch and level. */
-export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number, bout?: [number, number], longKind = 'long'): CallPlan | undefined {
+export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number, bout?: [number, number], longKind = 'long', arousal?: number): CallPlan | undefined {
   const voices = lib.voices.filter((v) => v.kind === kind);
   if (!voices.length) return undefined;
-  const voice = voices[Math.floor(rnd() * voices.length)] as (typeof voices)[number];
+  // A bird with one call (the rook) says it at every length, and the length follows how stirred the colony is (0 calm .. 1 alarmed): calm, mid-length and sometimes long and drawn out, one or two at a time;
+  // stirred, short and clipped, in bursts of up to five, closer together.
+  const calm = arousal === undefined ? 0 : Math.min(1, Math.max(0, arousal));
+  const longOne = arousal !== undefined && calm < 0.3 && rnd() < 0.18;
+  const target = arousal === undefined ? 0 : (longOne ? 0.8 : Math.exp(Math.log(0.55) + (Math.log(0.14) - Math.log(0.55)) * calm)) * Math.exp(0.2 * gauss(rnd));
+  const near = (n: LibNote): number => (arousal === undefined ? 1 : Math.exp(-((Math.log(n.dur / target) / 0.45) ** 2) / 2) + 0.03);
+  // the bird is chosen by who has notes near the wanted length (a bird with only long caws cannot clip one)
+  const voice = arousal === undefined ? voices[Math.floor(rnd() * voices.length)] as (typeof voices)[number] : weighted(voices, (v) => 0.05 + lib.notes.filter((n) => n.voice === v.id).reduce((a, n) => a + near(n), 0), rnd);
   const pool = lib.notes.filter((n) => n.voice === voice.id);
   if (!pool.length) return undefined;
   const [lo, hi] = bout ?? BOUT[kind] ?? [1, 3];
   const rhythm = voice.rhythms.length ? (voice.rhythms[Math.floor(rnd() * voice.rhythms.length)] as number[]) : [];
-  let count = Math.round(lo + rnd() * (hi - lo));
+  let count = arousal === undefined ? Math.round(lo + rnd() * (hi - lo)) : Math.round(1 + calm * 4 * rnd() + (calm > 0.4 ? 1 : 0) * rnd());
   if (kind === longKind && rhythm.length) count = Math.min(rhythm.length + 1, Math.max(lo, count));
   count = Math.max(1, count);
   const plan: PlannedNote[] = [];
@@ -60,14 +67,14 @@ export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number, bo
     const want = kind === longKind ? (i < 2 ? 0 : i >= count - 2 ? 2 : 1) : 3;
     const cands = pool.filter((n) => n.cls === want);
     const from = cands.length ? cands : pool;
-    const note = prev ? weighted(from, (n) => Math.exp(-dist(prev as LibNote, n) * 1.6) + 0.02, rnd) : from[Math.floor(rnd() * from.length)] as LibNote;
+    const note = prev ? weighted(from, (n) => (Math.exp(-dist(prev as LibNote, n) * 1.6) + 0.02) * near(n), rnd) : arousal === undefined ? from[Math.floor(rnd() * from.length)] as LibNote : weighted(from, near, rnd);
     pitch = 0.8 * pitch + 0.018 * gauss(rnd);
     level = 0.7 * level + 1.2 * gauss(rnd);
     plan.push({ note, at, pitch: Math.exp(pitch), gain: 10 ** (level / 20) });
     // the gap to the next note: a real gap of this voice, kept in order for a long call (it slows toward the end), shuffled a little for the rest
     const g = rhythm.length ? (rhythm[(kind === longKind ? start + i : start + Math.floor(rnd() * rhythm.length)) % rhythm.length] as number) : note.dur + 0.15;
     drift = 0.6 * drift + 0.02 * gauss(rnd);
-    at += Math.max(note.dur * 0.55, g * Math.exp(drift));
+    at += Math.max(note.dur * 0.55, g * Math.exp(drift) * (1 - 0.45 * calm));
     prev = note;
   }
   const last = plan[plan.length - 1] as PlannedNote;
@@ -139,9 +146,9 @@ export class GullVoice {
   }
 
   /** Plan and play one call of a mix of kinds. Returns its length in seconds (0 if nothing could be made). */
-  call(mix: Record<string, number>, t: number, loud: number, out: AudioNode, rnd: () => number, doppler?: ((t: number) => number) | null, kind?: CallKind): number {
+  call(mix: Record<string, number>, t: number, loud: number, out: AudioNode, rnd: () => number, doppler?: ((t: number) => number) | null, kind?: CallKind, arousal?: number): number {
     const k = kind ?? chooseKind(this.lib, mix, rnd);
-    const plan = k && planCall(this.lib, k, rnd);
+    const plan = k && planCall(this.lib, k, rnd, undefined, 'long', arousal);
     return plan ? this.play(plan, t, loud, out, doppler) : 0;
   }
 }

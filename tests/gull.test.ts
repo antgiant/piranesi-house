@@ -85,4 +85,28 @@ describe('the rook library (a fine source-filter voice, same file format)', () =
     const f0 = rook.notes.map((n) => n.f0);
     expect(Math.max(...f0) / Math.min(...f0)).toBeGreaterThan(1.3);
   });
+  it('has the one call in every length, short and clipped to long and drawn out', () => {
+    const d = rook.notes.map((n) => n.dur);
+    expect(d.filter((x) => x < 0.2).length).toBeGreaterThanOrEqual(8);
+    expect(d.filter((x) => x > 0.6).length).toBeGreaterThanOrEqual(6);
+    expect(Math.min(...d)).toBeLessThan(0.12);
+    expect(Math.max(...d)).toBeGreaterThan(0.8);
+  });
+  it('a stirred colony calls short, clipped and in longer bursts; a calm one mid-length and slow', () => {
+    const stats = (a: number): { dur: number; count: number; gap: number } => {
+      let dur = 0, notes = 0, calls = 0, gaps = 0, gapN = 0;
+      for (let i = 0; i < 300; i++) {
+        const plan = planCall(rook, 'caw', mulberry32(i + 1), undefined, 'long', a)!;
+        calls++; notes += plan.notes.length;
+        for (const [k, p] of plan.notes.entries()) { dur += p.note.dur; if (k) { gaps += p.at - plan.notes[k - 1]!.at; gapN++; } }
+      }
+      return { dur: dur / notes, count: notes / calls, gap: gapN ? gaps / gapN : 0 };
+    };
+    const calm = stats(0.05), stirred = stats(0.9);
+    expect(stirred.dur).toBeLessThan(calm.dur * 0.7);
+    expect(stirred.count).toBeGreaterThan(calm.count * 1.8);
+    expect(calm.count).toBeLessThan(1.6);
+    expect(stirred.gap).toBeGreaterThan(0);
+    expect(stirred.gap).toBeLessThan(0.8);
+  });
 });

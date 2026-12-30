@@ -3,7 +3,7 @@ import { makeCall, songBout, SPARROW_SR, type SparrowCall } from './synth';
 
 /** What the engine needs of any bird voice. */
 export interface CallVoice {
-  call(mix: Record<string, number>, t: number, loud: number, out: AudioNode, rnd: () => number, doppler?: ((t: number) => number) | null): number;
+  call(mix: Record<string, number>, t: number, loud: number, out: AudioNode, rnd: () => number, doppler?: ((t: number) => number) | null, kind?: string, arousal?: number): number;
 }
 
 /** What a sparrow does in each bird scene: the chorus of a group is mostly contact chirps with scolds and chatter in it; a bird on its own sings. */

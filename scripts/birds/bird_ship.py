@@ -12,7 +12,8 @@ import bird_sf as B
 
 NBIN, STEP, RANGE, DEC = 93, 4.0, 80.0, 4                    # fine bins kept (86 Hz apart, to 8 kHz), dB per step, dB range below the loudest, decimation of the slow tracks
 PLANS = {   # species: (kinds in the game's order, per kind: list of (recording, notes wanted) in trn2/ named kind_id; 0 = all the clean ones)
-    'rook': (['caw'], {'caw': [('call_666097', 0), ('call_647763', 0), ('call_944398', 5), ('call_1027532', 5), ('call_674819', 5), ('call_667310', 5)]}),
+    # (recording, notes wanted, extra short notes under 0.2 s, extra long notes over 0.7 s): one call, but it comes in every length (owner), so the game can use short clipped ones when the colony is stirred and long drawn-out ones when it is calm
+    'rook': (['caw'], {'caw': [('call_666097', 0, 0, 0), ('call_647763', 0, 0, 0), ('call_944398', 5, 3, 2), ('call_1027532', 5, 3, 0), ('call_674819', 5, 0, 1), ('call_667310', 5, 0, 1), ('flight_469535', 4, 4, 2), ('alarm_1055738', 3, 4, 0)]}),
 }
 
 
@@ -51,7 +52,7 @@ def main(species, root, out):
     kinds, plan = PLANS[species]
     voices, notes = [], []
     for kind in kinds:
-        for rid, want in plan[kind]:
+        for rid, want, xs, xl in plan[kind]:
             ns = pickle.load(open('%s/%s/notes.pkl' % (root, rid), 'rb'))
             good = [n for n in ns if n['look'] >= 0.9 and n['snr'] >= 15 and 0.07 <= n['dur'] <= 0.9 and 'M' in n['A']]
             if not good: continue
@@ -71,6 +72,8 @@ def main(species, root, out):
                     pick.append(max(rest, key=lambda n: min(np.linalg.norm(feat(n) - feat(p)) for p in pick) + 2 * n['look']))
             else:
                 pick = good
+            more = [n for n in ns if n['look'] >= 0.9 and n['snr'] >= 15 and 'M' in n['A'] and n not in pick]
+            pick = pick + sorted([n for n in more if 0.07 <= n['dur'] < 0.2], key=lambda n: -n['look'])[:xs] + sorted([n for n in more if 0.7 < n['dur'] <= 1.4], key=lambda n: -n['look'])[:xl]
             vid = len(voices); voices.append((kinds.index(kind), vid, rh, rid))
             for n in pick: notes.append((vid, n))
     body = b'GULL' + bytes([1, len(voices)])

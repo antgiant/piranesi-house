@@ -75,6 +75,7 @@ interface VoiceConf { gain: number; make?: (ctx: BaseAudioContext) => CallVoice;
 /** A rook has one kind of call, the caw, with small differences in pitch and texture from bird to bird. */
 const ROOK_MIX: Record<string, number> = { caw: 1 };
 const OWL_MIX: Record<string, number> = { screech: 1 };
+const BUZZARD_MIX: Record<string, number> = { mew: 1 };
 const ALBATROSS_MIX: Record<string, number> = { clap: 1 };
 const ALBATROSS_OPTS = { bout: { clap: [1, 1] as [number, number] } };           // a call is one whole real train of claps
 export const BLACKBIRD_MIX = (songSeason: boolean): Record<string, number> => (songSeason ? { song: 3, alarm: 1 } : { alarm: 1 });
@@ -86,6 +87,8 @@ const VOICES: Partial<Record<Species, VoiceConf>> = {
   // the blackbird: song motifs and the alarm's notes (sinusoidal tracks, level byte 9) put together into a strophe or a train. Out of season speciesFor leaves the blackbird out altogether.
   blackbird: { gain: 2.5, file: 'blackbird.bin.gz', kinds: ['song', 'alarm'], decode: (b, level) => (level === 9 ? decodeTracks(b) : decodeSf(b)), synth: (n) => (n.level === 9 ? synthTracks(n.recipe as never) : synthSf(n.recipe as never, { seed: 2 })), highpass: 500, opts: BLACKBIRD_OPTS, mix: (_m, songSeason) => BLACKBIRD_MIX(songSeason) },
   // the barn owl (the book's "pale owl"): its screech, the rook's fine model; rare, at night
+  // the common buzzard (the book's buzzard): its mew, the rook's fine model; rare, by day, one call at a time, the small birds having gone still
+  buzzard: { gain: 2.5, file: 'buzzard.bin.gz', kinds: ['mew'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2, rounds: 12 }), highpass: 500, opts: { bout: { mew: [1, 1] } }, mix: () => BUZZARD_MIX },
   owl: { gain: 1.6, file: 'owl.bin.gz', kinds: ['screech'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2, rounds: 12 }), highpass: 300, opts: { bout: { screech: [1, 1] } }, mix: () => OWL_MIX },
   // the albatross pair's bill clapping (the vocal greeting would not carry in the House: the owner dropped it): clap trains from Laysan and northern royal albatross recordings, the rhythm of the real trains
   albatross: { gain: 8, file: 'albatross.bin.gz', kinds: ['clap'], decode: (b) => decodeClaps(b), synth: (n) => synthClaps(n.recipe as never, { seed: 2 }), highpass: 50, opts: ALBATROSS_OPTS, mix: () => ALBATROSS_MIX },

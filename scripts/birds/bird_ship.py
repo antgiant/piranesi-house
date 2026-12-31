@@ -15,6 +15,8 @@ DUR = (0.07, float(os.environ.get('DUR_MAX', 0.9)))                 # which note
 PLANS = {   # species: (kinds in the game's order, per kind: list of (recording, notes wanted) in trn2/ named kind_id; 0 = all the clean ones)
     # (recording, notes wanted, extra short notes under 0.2 s, extra long notes over 0.7 s): one call, but it comes in every length (owner), so the game can use short clipped ones when the colony is stirred and long drawn-out ones when it is calm
     # the barn owl's screech: the owner's choice of one English recording, XC1098022 (Hessay, York), a clean one that cuts through the hall noise; the owl is rare, one bird is enough
+    # the common buzzard's mew (the book's buzzard, taken as the English one): the owner liked all ten English recordings, two well-spread mews from each
+    'buzzard': (['mew'], {'mew': [(r, 2, 0, 0) for r in ('1001752', '1001764', '1001777', '1135622', '1153223', '518961', '591195', '591196', '591199', '955960')]}),
     'owl': (['screech'], {'screech': [('1098022', 0, 0, 0)]}),
     'rook': (['caw'], {'caw': [('call_666097', 0, 0, 0), ('call_647763', 0, 0, 0), ('call_944398', 5, 3, 2), ('call_1027532', 5, 3, 0), ('call_674819', 5, 0, 1), ('call_667310', 5, 0, 1), ('flight_469535', 4, 4, 2), ('alarm_1055738', 3, 4, 0)]}),
 }

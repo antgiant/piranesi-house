@@ -76,7 +76,7 @@ interface VoiceConf { gain: number; make?: (ctx: BaseAudioContext) => CallVoice;
 const ROOK_MIX: Record<string, number> = { caw: 1 };
 const OWL_MIX: Record<string, number> = { screech: 1 };
 const ALBATROSS_MIX: Record<string, number> = { clap: 1 };
-const ALBATROSS_OPTS = { ordered: ['clap'], afterEnd: ['clap'], bout: { clap: [3, 9] as [number, number] }, varied: true };
+const ALBATROSS_OPTS = { bout: { clap: [1, 1] as [number, number] } };           // a call is one whole real train of claps
 export const BLACKBIRD_MIX = (songSeason: boolean): Record<string, number> => (songSeason ? { song: 3, alarm: 1 } : { alarm: 1 });
 /** A strophe is four to nine motifs in order, its gaps counted from where the last motif ended; an alarm is a train of three to nine "chink" notes the same way (the song's model: the alarm is one clean recording of a bird's trains). */
 const BLACKBIRD_OPTS = { ordered: ['song', 'alarm'], afterEnd: ['song', 'alarm'], bout: { song: [4, 9], alarm: [3, 9] } as Record<string, [number, number]> };

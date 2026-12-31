@@ -139,7 +139,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
     const bb = species === 'blackbird', rk = species === 'rook', ow = species === 'owl', al = species === 'albatross';
     e.voices2.set(species, bb
       ? new window.GullVoice(window.parseLibrary(u8, ['song', 'alarm'], (b, lv) => (lv === 9 ? window.decodeTracks(b) : window.decodeSf(b))), ctx, (n) => (n.level === 9 ? window.synthTracks(n.recipe) : window.synthSf(n.recipe, { seed: 2 })), 500, { ordered: ['song', 'alarm'], afterEnd: ['song', 'alarm'], bout: { song: [4, 9], alarm: [3, 9] } })
-      : al ? new window.GullVoice(window.parseLibrary(u8, ['clap'], (b) => window.decodeClaps(b)), ctx, (n) => window.synthClaps(n.recipe, { seed: 2 }), 50, { ordered: ['clap'], afterEnd: ['clap'], bout: { clap: [3, 9] }, varied: true })
+      : al ? new window.GullVoice(window.parseLibrary(u8, ['clap'], (b) => window.decodeClaps(b)), ctx, (n) => window.synthClaps(n.recipe, { seed: 2 }), 50, { bout: { clap: [1, 1] } })
       : ow ? new window.GullVoice(window.parseLibrary(u8, ['screech'], (b) => window.decodeSf(b)), ctx, (n) => window.synthSf(n.recipe, { seed: 2, rounds: 12 }), 300, { bout: { screech: [1, 1] } })
       : new window.GullVoice(window.parseLibrary(u8, ...(rk ? [['caw'], (b) => window.decodeSf(b)] : [])), ctx, rk ? (n) => window.synthSf(n.recipe, { seed: 2 }) : undefined, rk ? 120 : 450));
   }

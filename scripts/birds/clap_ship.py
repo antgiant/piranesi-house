@@ -44,44 +44,54 @@ def breadth(E):
     return float((E > E.max() - 30).any(axis=1).mean())
 
 
+TRAIN = dict(min_claps=3, max_claps=13, min_snr=20, min_look=0.5, min_low_r=0.35, max_len=2.3)
+
+
 def main(root, out):
+    """Each note is one whole real train of claps, in its real order and timing (strangers' claps strung together sound like static)."""
     voices, notes = [], []
     for vid, (rid, (min_snr, cap)) in enumerate(SOURCES.items()):
         evs = pickle.load(open(os.path.join(root, rid, 'events.pkl'), 'rb'))
-        good = [e for e in evs if e['snr'] >= min_snr and (e['low_r'] >= MIN_LOW_R or not e['modes']) and e['look'] >= MIN_LOOK and DUR[0] <= e['dur'] <= DUR[1] and breadth(e['E']) >= MIN_BREADTH]
-        good = sorted(good, key=lambda e: -e['look'])[:cap]
-        if not good: print('no claps from', rid); continue
-        # loudness: every voice's median clap peaks at 0.2 (distance is the game's to add)
-        peaks = []
-        for e in good:
-            y = M.synth(M.dequant(M.quant(e['E'], e['peak_db'])), 1, modes=e['modes'], padf=e['padf']); peaks.append(np.abs(y).max())
+        # loudness: the recording's median clap peaks at 0.2 (distance is the game's to add)
+        peaks = [np.abs(M.synth(M.dequant(M.quant(e['E'], e['peak_db'])), 1, modes=e['modes'], padf=e['padf'])).max() for e in evs if e['snr'] >= min_snr and e['modes']]
         shift = 20 * np.log10(0.2 / np.median(peaks))
-        # rhythms: the silence after each clap, in a train of 3 to 9 claps
         by = {}
         for e in evs: by.setdefault(e['train'], []).append(e)
-        rh = []
-        for tr in by.values():
-            if 3 <= len(tr) <= 9:
-                rh.append([int(min(max((b['t'] - (a['t'] + a['dur'])) * 100, 2), 250)) for a, b in zip(tr[:-1], tr[1:])])
-        rh = sorted(rh, key=lambda r: -len(r))[:14] or [[20, 20, 20]]
-        vi_ = len(voices); voices.append((0, vi_, rh, rid))
-        for e in good:
-            E = np.asarray(e['E']) + shift; q = M.quant(E, E.max())
-            e = dict(e); e['modes'] = [(f, A * 10 ** (shift / 20), tau, ph) for f, A, tau, ph in e['modes']]
-            notes.append((vi_, e, q, int(e['dur'] * 1000)))
+        trains = []
+        for t in by.values():
+            # cut the train at any clap that is not clean, and keep the clean runs of three or more
+            runs, cur = [], []
+            for e in t:
+                if e['snr'] >= TRAIN['min_snr'] and e['look'] >= TRAIN['min_look'] and DUR[0] <= e['dur'] <= DUR[1] and e['modes']: cur.append(e)
+                else: runs.append(cur); cur = []
+            runs.append(cur)
+            for r in runs:
+                if not (TRAIN['min_claps'] <= len(r) <= TRAIN['max_claps']): continue
+                if np.median([e['low_r'] for e in r]) < TRAIN['min_low_r']: continue
+                if r[-1]['t'] + r[-1]['dur'] - (r[0]['t'] - r[0]['pad']) > TRAIN['max_len']: continue
+                trains.append(r)
+        trains = sorted(trains, key=lambda t: -np.median([e['look'] for e in t]))[:cap]
+        if not trains: print('no trains from', rid); continue
+        vi_ = len(voices); voices.append((0, vi_, [], rid))
+        for t in trains:
+            t0 = t[0]['t'] - t[0]['pad']; blob = bytearray([len(t)]); end = 0
+            for e in t:
+                E = np.asarray(e['E']) + shift; q = M.quant(E, E.max())
+                modes = [(f, A * 10 ** (shift / 20), tau, ph) for f, A, tau, ph in e['modes']]
+                off = int(round((e['t'] - e['pad'] - t0) * M.SR / M.HOP))
+                blob += vi(off) + pack(q, modes, e['padf']); end = max(end, off * M.HOP + (q.shape[1] + 1) * M.HOP)
+            notes.append((vi_, t, bytes(blob), int(end * 1000 / M.SR)))
     hdr = b'GULL' + bytes([1, len(voices)])
     for kind, vid, rh, _ in voices:
         hdr += bytes([kind, vid, len(rh)])
         for s_ in rh: hdr += bytes([len(s_)]) + bytes(s_)
     body = hdr + struct.pack('<H', len(notes))
-    looks = []
-    for vid, e, q, d in notes:
-        b = pack(q, e['modes'], e['padf']); f0 = int(max(e['modes'], key=lambda m: m[1])[0]) if e['modes'] else 1500      # the planner follows pitch (its log: never 0)
-        body += struct.pack('<BBBHHbBH', vid, 3, 0, max(d, 1), f0, 0, 8, len(b)) + b; looks.append(e['look'])
+    for vid, t, blob, d in notes:
+        body += struct.pack('<BBBHHbBH', vid, 3, 0, max(d, 1), 500, 0, 8, len(blob)) + blob
     gz = gzip.compress(body, 9); open(out, 'wb').write(gz)
-    print('claps: %d voices, %d claps (%.0f ms median), %d B gzipped (%d B a clap), look median %.2f' % (len(voices), len(notes), 1000 * np.median([e['dur'] for _, e, _, _ in notes]), len(gz), len(gz) / max(1, len(notes)), np.median(looks)))
+    print('claps: %d voices, %d whole trains (%d claps; %.1f s median), %d B gzipped' % (len(voices), len(notes), sum(len(t) for _, t, _, _ in notes), np.median([d for *_, d in notes]) / 1000, len(gz)))
     json.dump({str(v[1]): v[3] for v in voices}, open(out + '.credits.json', 'w'))
-    for v in voices: print('  voice %d XC%s: %d claps, %d rhythms %s' % (v[1], v[3], sum(1 for n in notes if n[0] == v[1]), len(v[2]), v[2][:2]))
+    for vid, t, blob, d in notes: print('  train of %d claps, %d ms, claps at %s' % (len(t), d, [round(e['t'] - t[0]['t'], 2) for e in t]))
 
 
 if __name__ == '__main__':

@@ -8,13 +8,13 @@ import { decodeSf, synthSf } from '../src/audio/gull/sf';
 const lib = parseLibrary(new Uint8Array(gunzipSync(readFileSync('public/owl.bin.gz'))), ['screech'], (b) => decodeSf(b));
 
 describe('the barn owl library', () => {
-  it('has screeches of about one to two seconds from many birds', () => {
-    expect(lib.voices.length).toBeGreaterThanOrEqual(14);
-    expect(lib.notes.length).toBeGreaterThanOrEqual(15);
+  it('has one clean English screech of about one to two seconds (the owl is rare; one bird is enough)', () => {
+    expect(lib.voices.length).toBe(1);
+    expect(lib.notes.length).toBeGreaterThanOrEqual(1);
     for (const n of lib.notes) { expect(n.dur).toBeGreaterThan(0.9); expect(n.dur).toBeLessThan(2.1); }
   });
   it('rebuilds a screech as finite, audible, unclipped sound of the stored length', () => {
-    for (const n of lib.notes.filter((_, i) => i % 4 === 0)) {
+    for (const n of lib.notes) {
       const y = synthSf(n.recipe as never, { seed: 2, rounds: 4 });
       expect(y.every(Number.isFinite)).toBe(true);
       let p = 0; for (const v of y) p = Math.max(p, Math.abs(v));

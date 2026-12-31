@@ -45,6 +45,18 @@ describe('a bare footstep', () => {
     expect(bubbles).toBeGreaterThan(200);
     expect(Math.max(...stepPlan('shallow', seeded(5)).map((h) => h.tau))).toBeGreaterThan(Math.max(...stepPlan('marble', seeded(5)).map((h) => h.tau)));
   });
+  it('is heavier for a heavy walker: louder and lower, on any ground', () => {
+    for (const sf of SURFACES) {
+      const light = stepPlan(sf, seeded(9), 1, { weight: 0.7 }), heavy = stepPlan(sf, seeded(9), 1, { weight: 1.4 });
+      const sum = (p: typeof light): number => p.reduce((x, h) => x + h.gain, 0);
+      expect(sum(heavy)).toBeGreaterThan(sum(light));
+      expect(Math.min(...heavy.map((h) => h.f))).toBeLessThan(Math.min(...light.map((h) => h.f)));
+    }
+  });
+  it('has a recipe for every ground and none has a pitched tone on gravel', () => {
+    for (const sf of SURFACES) expect(stepPlan(sf, seeded(2)).length).toBeGreaterThan(2);
+    for (let i = 0; i < 50; i++) expect(stepPlan('gravel', seeded(i + 1)).filter((h) => h.kind === 'thud')).toHaveLength(0);
+  });
   it('differs from step to step (no machine-gun)', () => {
     const a = stepPlan('marble', seeded(1)), b = stepPlan('marble', seeded(2));
     expect(a[0]!.f).not.toBe(b[0]!.f);

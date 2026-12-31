@@ -40,7 +40,7 @@ def main(rec, kind, out, lo=300, hi=5000, f0lo=150, f0hi=900):
     for (a, b, snr) in segs:
         a0, b0 = max(0, a - 0.03), min(len(x) / sr, b + 0.03)
         seg = x[int(a0 * sr):int(b0 * sr)]
-        if len(seg) < 2048 or np.abs(seg).max() > 0.99: continue          # clipped notes are not clean
+        if len(seg) < 2048 or np.abs(seg).max() > float(os.environ.get('CLIP', 0.99)): continue          # clipped notes are not clean
         try:
             A = B.analyse(seg, sr, f_lo=f0lo, f_hi=f0hi)
             y = B.synth(A)

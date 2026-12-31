@@ -14,8 +14,8 @@ NBIN, STEP, RANGE, DEC = 93, 4.0, 80.0, 4                    # fine bins kept (8
 DUR = (0.07, float(os.environ.get('DUR_MAX', 0.9)))                 # which note lengths count as clean (the owl's screech is over a second: DUR_MAX=2.6)
 PLANS = {   # species: (kinds in the game's order, per kind: list of (recording, notes wanted) in trn2/ named kind_id; 0 = all the clean ones)
     # (recording, notes wanted, extra short notes under 0.2 s, extra long notes over 0.7 s): one call, but it comes in every length (owner), so the game can use short clipped ones when the colony is stirred and long drawn-out ones when it is calm
-    # the barn owl's screech, one kind from nine birds (about 13 of them: 20 KB each)
-    'owl': (['screech'], {'screech': [('song_952015', 1, 0, 0), ('song_1075380', 2, 0, 0), ('song_881079', 2, 0, 0), ('flight_1181355', 1, 0, 0), ('flight_1199039', 1, 0, 0), ('song_1070934', 1, 0, 0), ('flight_1180519', 1, 0, 0), ('song_941535', 1, 0, 0), ('song_883849', 2, 0, 0), ('song_963305', 1, 0, 0)]}),
+    # the barn owl's screech: English birds only (the book's owl is in a British house; Western barn owls, Tyto alba), the owner's three picks first
+    'owl': (['screech'], {'screech': [('1183822', 1, 0, 0), ('1106615', 1, 0, 0), ('1098022', 1, 0, 0), ('1070597', 2, 0, 0), ('898206', 1, 0, 0), ('898209', 1, 0, 0), ('1180519', 1, 0, 0), ('1089291', 1, 0, 0), ('1182233', 1, 0, 0), ('1019496', 1, 0, 0), ('1053321', 1, 0, 0), ('1054165', 1, 0, 0), ('1089078', 1, 0, 0), ('1002263', 1, 0, 0), ('756027', 1, 0, 0), ('894330', 1, 0, 0), ('941349', 1, 0, 0), ('943097', 1, 0, 0), ('980268', 1, 0, 0)]}),
     'rook': (['caw'], {'caw': [('call_666097', 0, 0, 0), ('call_647763', 0, 0, 0), ('call_944398', 5, 3, 2), ('call_1027532', 5, 3, 0), ('call_674819', 5, 0, 1), ('call_667310', 5, 0, 1), ('flight_469535', 4, 4, 2), ('alarm_1055738', 3, 4, 0)]}),
 }
 

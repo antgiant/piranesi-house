@@ -9,8 +9,8 @@ const lib = parseLibrary(new Uint8Array(gunzipSync(readFileSync('public/owl.bin.
 
 describe('the barn owl library', () => {
   it('has screeches of about one to two seconds from many birds', () => {
-    expect(lib.voices.length).toBeGreaterThanOrEqual(8);
-    expect(lib.notes.length).toBeGreaterThanOrEqual(10);
+    expect(lib.voices.length).toBeGreaterThanOrEqual(12);
+    expect(lib.notes.length).toBeGreaterThanOrEqual(18);
     for (const n of lib.notes) { expect(n.dur).toBeGreaterThan(0.9); expect(n.dur).toBeLessThan(2.1); }
   });
   it('rebuilds a screech as finite, audible, unclipped sound of the stored length', () => {

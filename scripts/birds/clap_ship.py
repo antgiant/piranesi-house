@@ -44,6 +44,8 @@ def breadth(E):
     return float((E > E.max() - 30).any(axis=1).mean())
 
 
+# trains the owner heard and rejected (poor source: two had spurious musical tones, one was dirty): their start times in XC923743, seconds
+EXCLUDE = {'923743': (128.955, 108.739, 15.341)}
 TRAIN = dict(min_claps=3, max_claps=13, min_snr=20, min_look=0.5, min_low_r=0.35, max_len=2.3)
 
 
@@ -69,15 +71,23 @@ def main(root, out):
                 if not (TRAIN['min_claps'] <= len(r) <= TRAIN['max_claps']): continue
                 if np.median([e['low_r'] for e in r]) < TRAIN['min_low_r']: continue
                 if r[-1]['t'] + r[-1]['dur'] - (r[0]['t'] - r[0]['pad']) > TRAIN['max_len']: continue
+                if any(abs(r[0]['t'] - x) < 0.02 for x in EXCLUDE.get(rid, ())): continue
                 trains.append(r)
         trains = sorted(trains, key=lambda t: -np.median([e['look'] for e in t]))[:cap]
         if not trains: print('no trains from', rid); continue
         vi_ = len(voices); voices.append((0, vi_, [], rid))
         for t in trains:
-            t0 = t[0]['t'] - t[0]['pad']; blob = bytearray([len(t)]); end = 0
+            t0 = t[0]['t'] - t[0]['pad']
+            # every train at the same peak (0.25): they differed by up to 12 dB, and the loud ones clipped in the game; the planner's own level walk gives the variety
+            parts = []
             for e in t:
-                E = np.asarray(e['E']) + shift; q = M.quant(E, E.max())
-                modes = [(f, A * 10 ** (shift / 20), tau, ph) for f, A, tau, ph in e['modes']]
+                q0 = M.quant(np.asarray(e['E']), e['peak_db']); y = M.synth(M.dequant(q0), 1, modes=e['modes'], padf=e['padf']); o = int(round((e['t'] - e['pad'] - t0) * M.SR)); parts.append((o, y))
+            tr = np.zeros(max(o + len(y) for o, y in parts)); 
+            for o, y in parts: tr[o:o + len(y)] += y
+            sh = 20 * np.log10(0.25 / np.abs(tr).max()); blob = bytearray([len(t)]); end = 0
+            for e in t:
+                E = np.asarray(e['E']) + sh; q = M.quant(E, E.max())
+                modes = [(f, A * 10 ** (sh / 20), tau, ph) for f, A, tau, ph in e['modes']]
                 off = int(round((e['t'] - e['pad'] - t0) * M.SR / M.HOP))
                 blob += vi(off) + pack(q, modes, e['padf']); end = max(end, off * M.HOP + (q.shape[1] + 1) * M.HOP)
             notes.append((vi_, t, bytes(blob), int(end * 1000 / M.SR)))

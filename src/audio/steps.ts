@@ -101,9 +101,9 @@ export const stanceSeconds = (effort: number): number => 0.4 + 0.1 * (1 - effort
 const fixed = (x: number): Range => [x, x];
 
 /** The impact of a bare foot on a hard floor: the click (broad, a few milliseconds), the low body of the heel and the floor under it, a mid slap of the sole, and the foot rolling over it, a faint noise that swells and fades over a tenth of a second or two. No toe tap. */
-function impact(o: { click: number; clickTau?: Range; clickHz: Range; body: number; bodyHz: Range; bodyTau: Range; thud: number; slap: number; slapHz: Range; slapTau: number; roll: number }): Layer[] {
+function impact(o: { click: number; clickTau?: Range; clickHigh?: boolean; clickHz: Range; body: number; bodyHz: Range; bodyTau: Range; thud: number; slap: number; slapHz: Range; slapTau: number; roll: number }): Layer[] {
   const l: Layer[] = [
-    { type: 'bandpass', f: o.clickHz, q: fixed(0.3), tau: o.clickTau ?? [0.0018, 0.003], gain: o.click, step: true },
+    { type: o.clickHigh ? 'highpass' : 'bandpass', f: o.clickHz, q: fixed(o.clickHigh ? 0.7 : 0.3), tau: o.clickTau ?? [0.0018, 0.003], gain: o.click, step: true },
     { type: 'lowpass', f: o.bodyHz, q: fixed(0.5), tau: o.bodyTau, gain: o.body, attack: fixed(0.002), step: true },
     ...(o.thud > 0 ? [{ kind: 'thud', f: [70, 130], tau: [0.015, 0.025], gain: o.thud, step: true } as Layer] : []),
     { type: 'bandpass', f: o.slapHz, q: fixed(0.5), tau: fixed(o.slapTau), gain: o.slap, step: true },
@@ -119,17 +119,17 @@ const SNOW = LOUD * 0.27;
 const GROUNDS: Record<Surface, Layer[]> = {
   // bare foot on tile, calibrated on a bare-foot recording the owner judged "really captures the slap of a foot on tile" (onset 4 ms, -20 dB in 8 ms, 2 to 16 kHz 6 to 12 dB above 1 kHz): a bright slap, hardly any body
   tile: [
-    ...impact({ click: 3.4, clickTau: [0.001, 0.0014], clickHz: [4500, 9500], body: 0.14, bodyHz: [150, 300], bodyTau: [0.003, 0.005], thud: 0, slap: 0.5, slapHz: [2600, 5000], slapTau: 0.0016, roll: 0 }),
+    ...impact({ click: 3.4, clickTau: [0.001, 0.0014], clickHigh: true, clickHz: [3600, 5000], body: 0.14, bodyHz: [150, 300], bodyTau: [0.003, 0.005], thud: 0, slap: 0.22, slapHz: [3000, 5500], slapTau: 0.0016, roll: 0 }),
     // the room's ring, from the owner's tile clip: in the tail (50 to 250 ms) the energy is below 300 Hz and in one broad band 2 to 6 kHz, with the middle (300 to 1500 Hz) 9 to 12 dB lower
     // the foot lands in a very fast double or triple slap (measured on the owner's clip: a second hit 4 to 9 ms after the first, 14 to 18 dB down, often a third near 15 ms)
-    { type: 'bandpass', dt: [0.004, 0.008], p: 0.9, f: [3500, 9000], q: fixed(0.3), tau: [0.001, 0.0014], gain: 0.45, step: true },
-    { type: 'bandpass', dt: [0.009, 0.016], p: 0.5, f: [2500, 7000], q: fixed(0.3), tau: [0.001, 0.0016], gain: 0.3, step: true },
-    { type: 'bandpass', dt: [0.016, 0.026], p: 0.25, f: [2500, 6000], q: fixed(0.4), tau: [0.001, 0.0016], gain: 0.22, step: true },
+    { type: 'bandpass', dt: [0.004, 0.008], p: 0.9, f: [3500, 9000], q: fixed(0.9), tau: [0.001, 0.0014], gain: 0.45, step: true },
+    { type: 'bandpass', dt: [0.009, 0.016], p: 0.5, f: [2500, 7000], q: fixed(0.9), tau: [0.001, 0.0016], gain: 0.3, step: true },
+    { type: 'bandpass', dt: [0.016, 0.026], p: 0.25, f: [2500, 6000], q: fixed(0.9), tau: [0.001, 0.0016], gain: 0.22, step: true },
     // pitched ring: the real tail has narrow lines near 2.45 kHz and 3.65 to 3.95 kHz (and a faint hum under 300 Hz); resonant bands, not a wash
     { type: 'bandpass', f: [2400, 2520], q: fixed(8), tau: [0.06, 0.08], gain: 0.55, step: true, attack: fixed(0.002) },
     { type: 'bandpass', f: [3600, 3750], q: fixed(8), tau: [0.06, 0.08], gain: 0.55, step: true, attack: fixed(0.002) },
     { type: 'bandpass', f: [3900, 4050], q: fixed(8), tau: [0.05, 0.07], gain: 0.45, step: true, attack: fixed(0.002) },
-    { type: 'bandpass', f: [2300, 5200], q: fixed(0.7), tau: [0.03, 0.04], gain: 0.2, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [2300, 5200], q: fixed(1.2), tau: [0.03, 0.04], gain: 0.14, step: true, attack: fixed(0.002) },
     { type: 'lowpass', f: [150, 220], q: fixed(0.7), tau: [0.05, 0.07], gain: 0.03, step: true, attack: fixed(0.003) },
   ],
   // dry stone: no give, so a sharp click, a low body and a quick slap; the room does the rest

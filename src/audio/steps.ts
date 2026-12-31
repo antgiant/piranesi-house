@@ -50,10 +50,9 @@ export interface Walker {
   /** 1 is an average adult; a heavier walker is louder and lower, a lighter one the reverse. */
   weight: number;
   /**
-   * How hard the foot lands, 0 (a gentle, flowing walk) to 1 (a firm, almost stomping step, which is how the first trial sounds were heard: "walking in place"). Biomechanics: the
-   * vertical force of a walking step peaks at about 1.0 to 1.5 times body weight (running 2 to 3), the force builds more slowly (a loading rate about a third lower than running),
-   * and soft walking is about 7.5 dB quieter in the floor than regular walking (the patents and papers listed in design/steps.md). So a gentler step is quieter, the sharp part
-   * of it is rounded off and quieter still, and one step differs more from the next. A guess to be settled by ear.
+   * How the foot lands, 0 (a gentle, rolling walk: weight carried heel to toe, the push-off as loud as the heel) to 1 (a firm, almost stomping step: a hard narrow heel strike and
+   * little push-off, which is how the first trial sounds were heard: "walking in place"). It changes the SHAPE of the foot's force over the step (see `grf`), not just the level:
+   * a first version that only changed the volume sounded "the same at different volumes". A little quieter when gentle (soft walking is about 7.5 dB lower in the floor).
    */
   effort: number;
 }
@@ -78,10 +77,26 @@ interface Layer {
   spread?: number;
   /** How much the last sounds are quieter than the first, 0 to 1. */
   taper?: number;
+  /** Follows the foot's force over the step (`grf`): when the sounds come, and how loud, is drawn from the heel strike, the weight rolling forward, and the push-off of the toe. */
+  grf?: boolean;
   /** Takes the level of this footfall (shared by the whole impact), so the click, body and slap rise and fall together. */
   step?: boolean;
 }
 const at0: Range = [0, 0];
+
+/**
+ * The foot's force on the ground over one step, as the sound sees it (Cook's average step envelope; Serafin, Turchet and Nordahl take the GRF to be the amplitude envelope of the
+ * footstep): a heel strike, a low middle where the weight rolls over the flat of the foot, and a push-off of the ball and toes. `p` is the fraction of the time the foot is down.
+ * Fitted to the median envelope of 6 real walking recordings (scripts/audition, design/steps.md): one dominant peak, then 12 to 15 dB down within 25 to 80 ms and a smooth
+ * decay to about -20 dB by 300 ms; NO push-off as loud as the heel (an earlier version had one and it was wrong). A gentle step has a softer, wider heel and a push-off a
+ * little more distinct (about -10 dB, late); a firm one a sharp heel and the two peaks squeezed together, the push-off small (about -20 dB).
+ */
+export function grf(p: number, effort: number): number {
+  const soft = 1 - effort, g = (c: number, w: number): number => Math.exp(-0.5 * ((p - c) / w) ** 2);
+  return g(0.06, 0.04 + 0.06 * soft) + 0.18 * g(0.3, 0.2) + (0.32 - 0.22 * effort) * g(0.75 - 0.2 * effort, 0.12);
+}
+/** How long the foot is down, seconds (a slower, gentler step has the foot down longer). */
+export const stanceSeconds = (effort: number): number => 0.34 + 0.16 * (1 - effort);
 const fixed = (x: number): Range => [x, x];
 
 /** The impact of a bare foot on a hard floor: the click (broad, a few milliseconds), the low body of the heel and the floor under it, a mid slap of the sole, and the foot rolling over it, a faint noise that swells and fades over a tenth of a second or two. No toe tap. */
@@ -119,34 +134,34 @@ const GROUNDS: Record<Surface, Layer[]> = {
   snow: [
     { kind: 'thud', f: [60, 150], tau: [0.009, 0.014], gain: 0.3 * SNOW, spread: 8 },
     { f: [130, 480], q: fixed(0.5), tau: [0.012, 0.02], gain: 0.6 * SNOW, spread: 8 },
-    { n: [8, 15], dt: [0, 0.16], crowd: 1.4, f: [300, 1100], q: [0.8, 1.6], tau: [0.006, 0.016], gain: 0.12 * SNOW, spread: 14 },
+    { grf: true, n: [8, 15], f: [300, 1100], q: [0.8, 1.6], tau: [0.006, 0.016], gain: 0.12 * SNOW, spread: 14 },
   ],
   // loose stones: a soft thud (the stones give), and a crowd of grains over about a fifth of a second, from sharp to dull
   rubble: [
     { kind: 'thud', f: [220, 380], tau: fixed(0.009), gain: 0.012, spread: 8 },
-    { n: [16, 29], dt: [0, 0.34], crowd: 1.5, f: [900, 5000], q: [0.9, 2], tau: [0.008, 0.024], gain: 0.28, spread: 19, taper: 0.5 },
+    { grf: true, n: [16, 29], f: [900, 5000], q: [0.9, 2], tau: [0.008, 0.024], gain: 0.28, spread: 19, taper: 0.5 },
   ],
   // shingle and pea gravel (measured: pea gravel, pebble beaches, bare feet on pebbles): the stones give and shift; most energy 500 Hz to 2 kHz, a gentle slope
   // down (about -10 dB at 250 Hz, -8 dB at 4 kHz), the footfall falls over a third of a second, steps' levels spread by 16 dB. No pitched thud: it sounded like a diving board.
   gravel: [
     { type: 'lowpass', f: [300, 650], q: fixed(0.5), tau: [0.04, 0.09], gain: 0.4 * LOUD * 0.5, spread: 12, attack: fixed(0.004) },
-    { type: 'bandpass', dt: [0.01, 0.03], f: [600, 1600], q: fixed(0.4), tau: [0.1, 0.22], gain: 0.16, spread: 12, attack: [0.02, 0.05] }, // the pile shifting
-    { n: [26, 47], dt: [0, 0.36], crowd: 1.4, f: [500, 3800], q: [0.8, 1.8], tau: [0.008, 0.03], gain: 0.2, spread: 16, taper: 0.6 },
+    { type: 'bandpass', grf: true, n: [3, 5], f: [600, 1600], q: fixed(0.4), tau: [0.08, 0.16], gain: 0.12, spread: 12, attack: [0.02, 0.04] }, // the pile shifting under the weight as it rolls forward
+    { grf: true, n: [26, 47], f: [500, 3800], q: [0.8, 1.8], tau: [0.008, 0.03], gain: 0.2, spread: 16, taper: 0.6 },
   ],
   // bare foot on rock crusted with barnacles (no recording of this exists to measure: a hard rock footfall, the crush of shell underfoot (crushed shell, mussels:
   // energy 500 Hz to 2 kHz, a sharp edge) and the crackle of barnacles themselves: dense ticks a few milliseconds long, 1.5 to 6 kHz)
   barnacle: [
     ...impact({ click: 0.2, clickHz: [2000, 5000], body: 0.3, bodyHz: [300, 520], bodyTau: [0.02, 0.03], thud: 0.012, slap: 0.16, slapHz: [800, 1800], slapTau: 0.008, roll: 0.03 }),
-    { type: 'bandpass', n: [30, 59], dt: [0, 0.2], crowd: 1.6, f: [1500, 6000], q: [1.2, 3], tau: [0.0015, 0.004], gain: 0.1, spread: 20, taper: 0.6 },
-    { n: [3, 7], dt: [0.005, 0.12], f: [700, 2200], q: fixed(1.4), tau: [0.006, 0.014], gain: 0.2, spread: 14 }, // shells breaking
+    { type: 'bandpass', grf: true, n: [30, 59], f: [1500, 6000], q: [1.2, 3], tau: [0.0015, 0.004], gain: 0.1, spread: 20, taper: 0.6 },
+    { grf: true, n: [3, 7], f: [700, 2200], q: fixed(1.4), tau: [0.006, 0.014], gain: 0.2, spread: 14 }, // shells breaking
   ],
   // bare foot on wet seaweed (measured: a walk on seaweed): a soft low body, a wet slap, the slide of the foot on slime that fades over a fifth of a second, and a few bladders popping and squelches
   kelp: [
     { type: 'lowpass', f: [160, 320], q: fixed(0.5), tau: [0.04, 0.07], gain: 0.55 * LOUD * 0.5, spread: 8, attack: fixed(0.004) },
     { kind: 'thud', f: [70, 130], tau: fixed(0.025), gain: 0.04, spread: 8 },
     { type: 'bandpass', f: [500, 1500], q: fixed(0.5), tau: [0.02, 0.04], gain: 0.28, spread: 10 },
-    { type: 'bandpass', dt: [0.01, 0.04], f: [1200, 3200], q: fixed(0.5), tau: [0.08, 0.16], gain: 0.12, spread: 10, attack: [0.02, 0.05] },
-    { p: 0.7, n: [1, 4], dt: [0.01, 0.2], f: [900, 3200], q: [2, 4], tau: [0.004, 0.009], gain: 0.2, spread: 14 }, // a bladder pops
+    { type: 'bandpass', grf: true, n: [2, 3], f: [1200, 3200], q: fixed(0.5), tau: [0.08, 0.16], gain: 0.1, spread: 10, attack: [0.02, 0.05] }, // the slide of the foot on slime, while the weight is on it
+    { grf: true, p: 0.7, n: [1, 4], f: [900, 3200], q: [2, 4], tau: [0.004, 0.009], gain: 0.2, spread: 14 }, // a bladder pops
     { kind: 'bubble', p: 0.6, n: [1, 2], dt: [0.03, 0.18], f: [350, 1400], tau: [0.012, 0.025], gain: 0.06, spread: 10 },
   ],
 };
@@ -162,7 +177,8 @@ export const BAREFOOT = { minAttack: 0.004, tauLonger: 1.3, dullAbove: 2500, dul
 
 /** The one footfall builder: every ground, every walker. */
 function build(layers: Layer[], r: Rng, walker: Walker, soften: boolean): Hit[] {
-  const soft = 1 - walker.effort;
+  const soft = 1 - walker.effort, stance = stanceSeconds(walker.effort);
+  let gmax = 0; for (let k = 0; k <= 50; k++) gmax = Math.max(gmax, grf(k / 50, walker.effort));
   const w = wobble(r, 8 + 4 * soft) * LOUD; // one level for the whole impact, so its click, body and slap rise and fall together
   const heavy = Math.pow(walker.weight, 0.9), low = Math.pow(walker.weight, -0.2);
   const hits: Hit[] = [];
@@ -170,18 +186,21 @@ function build(layers: Layer[], r: Rng, walker: Walker, soften: boolean): Hit[] 
     if (l.p !== undefined && r() >= l.p) continue;
     const n = l.n ? l.n[0] + Math.floor(r() * (l.n[1] - l.n[0] + 1)) : 1;
     for (let i = 0; i < n; i++) {
-      const u = l.crowd ? Math.pow(r(), l.crowd) : r();
-      const dt = l.dt ? l.dt[0] + (l.dt[1] - l.dt[0]) * u : 0;
+      let u = l.crowd ? Math.pow(r(), l.crowd) : r(), dt = l.dt ? l.dt[0] + (l.dt[1] - l.dt[0]) * u : 0, force = 1;
+      if (l.grf) { // when: drawn in proportion to the foot's force (rejection sampling); how loud: follows the force there
+        let p = r(); for (let k = 0; k < 40 && r() * gmax > grf(p, walker.effort); k++) p = r();
+        u = p; dt = p * stance; force = Math.pow(grf(p, walker.effort) / gmax, 0.6);
+      }
       let f = logBetween(r, l.f);
       if (f < 700) f *= low; // a heavy foot is lower
       const h: Hit = {
         dt, kind: l.kind ?? 'noise', f, tau: between(r, l.tau),
-        gain: l.gain * heavy * (l.step ? w : 1) * (l.spread ? wobble(r, l.spread) : 1) * (1 - (l.taper ?? 0) * u),
+        gain: l.gain * heavy * force * (l.step ? w : 1) * (l.spread ? wobble(r, l.spread) : 1) * (l.grf ? 1 : 1 - (l.taper ?? 0) * u),
       };
       if (l.kind !== 'thud' && l.kind !== 'bubble') { if (l.q) h.q = between(r, l.q); if (l.type) h.type = l.type; }
       if (l.attack) h.attack = between(r, l.attack);
-      h.gain *= Math.pow(10, -8 * soft / 20); // a gentler step is quieter all through
-      if (dt < 0.04 && h.tau < 0.03) { h.gain *= Math.pow(10, -4 * soft / 20); if (h.kind === 'noise') h.attack = Math.max(h.attack ?? 0, 0.012 * soft); } // and its sharp start is rounded off
+      h.gain *= Math.pow(10, -3 * soft / 20); // a gentler step is a little quieter
+      if (!l.grf && dt < 0.04 && h.tau < 0.03 && h.kind === 'noise') h.attack = Math.max(h.attack ?? 0, 0.012 * soft); // and the sharp start of the heel is rounded off
       if (soften) {
         const click = h.tau < 0.004;
         if (h.kind === 'noise') { h.attack = Math.max(h.attack ?? 0, BAREFOOT.minAttack); if (h.f > BAREFOOT.dullAbove) h.f *= BAREFOOT.dull; }

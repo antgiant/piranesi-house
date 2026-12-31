@@ -11,7 +11,7 @@ describe('a bare footstep', () => {
       const plan = stepPlan(sf, seeded(i + 1));
       expect(plan.length).toBeGreaterThan(2);
       for (const h of plan) {
-        expect(h.dt).toBeGreaterThanOrEqual(0); expect(h.dt).toBeLessThan(0.4);
+        expect(h.dt).toBeGreaterThanOrEqual(0); expect(h.dt).toBeLessThan(0.55);
         expect(h.gain).toBeGreaterThan(0); expect(h.gain).toBeLessThan(3.5);
         expect(h.f).toBeGreaterThan(60); expect(h.f).toBeLessThan(10000);
         expect(h.tau).toBeGreaterThan(0.001); expect(h.tau).toBeLessThan(0.3);
@@ -53,14 +53,10 @@ describe('a bare footstep', () => {
       expect(Math.min(...heavy.map((h) => h.f))).toBeLessThan(Math.min(...light.map((h) => h.f)));
     }
   });
-  it('is gentler and quieter when the walker lands softly, and firmer when stomping', () => {
-    for (const sf of SURFACES) {
-      let gentle = 0, firm = 0;
-      for (let i = 0; i < 40; i++) {
-        const sum = (e: number): number => stepPlan(sf, seeded(i + 1), 1, { weight: 1, effort: e }).reduce((x, h) => x + h.gain, 0);
-        gentle += sum(0.1); firm += sum(1);
-      }
-      expect(gentle).toBeLessThan(firm * 0.7);
+  it('changes the shape of the step with effort, not only its level: a firm step is all heel, a gentle one carries on to the toe', () => {
+    for (const sf of ['gravel', 'rubble', 'barnacle'] as Surface[]) {
+      const late = (e: number): number => { let a = 0, b = 0; for (let i = 0; i < 60; i++) for (const h of stepPlan(sf, seeded(i + 1), 1, { weight: 1, effort: e })) { b += h.gain; if (h.dt > 0.2) a += h.gain; } return a / b; };
+      expect(late(0)).toBeGreaterThan(late(1) + 0.05);
     }
   });
   it('has a recipe for every ground and none has a pitched tone on gravel', () => {

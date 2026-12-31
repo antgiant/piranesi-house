@@ -136,9 +136,11 @@ const GROUNDS: Record<Surface, Layer[]> = {
     { type: 'bandpass', f: [3900, 4050], q: fixed(8), tau: [0.05, 0.07], gain: 0.45, step: true, attack: fixed(0.002) },
     { type: 'bandpass', f: [2300, 5200], q: fixed(1.2), tau: [0.03, 0.04], gain: 0.14, step: true, attack: fixed(0.002) },
     { type: 'lowpass', f: [150, 220], q: fixed(0.7), tau: [0.05, 0.07], gain: 0.03, step: true, attack: fixed(0.003) },
-  ], 0.03, [
-    // the heel lands first: a soft low thump (measured: low energy about 30 dB under the big slap in the 50 ms before it), then the foot comes down flat 30 ms later and the toes slap after
-    { type: 'lowpass', f: [80, 170], q: fixed(0.5), tau: [0.012, 0.02], gain: 0.34, attack: fixed(0.004), step: true },
+  ], 0.075, [
+    // the heel lands first. Measured on the owner's clip (18 steps): a distinct low and low-mid event 85 to 125 ms before the big slap, about as strong in the low band as the slap itself, almost nothing above 1.5 kHz.
+    // That is the heel-to-foot-flat time of walking (loading response, about 10 percent of a 1.1 s stride), and it lets the heel sound before the foot comes down flat
+    { type: 'lowpass', f: [80, 190], q: fixed(0.5), tau: [0.012, 0.02], gain: 0.55, attack: fixed(0.003), step: true },
+    { type: 'bandpass', f: [350, 1100], q: fixed(0.6), tau: [0.004, 0.008], gain: 0.03, attack: fixed(0.001), step: true },
   ]),
 
   // dry stone: no give, so a sharp click, a low body and a quick slap; the room does the rest

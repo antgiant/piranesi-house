@@ -105,7 +105,7 @@ function impact(o: { click: number; clickTau?: Range; clickHz: Range; body: numb
   const l: Layer[] = [
     { type: 'bandpass', f: o.clickHz, q: fixed(0.3), tau: o.clickTau ?? [0.0018, 0.003], gain: o.click, step: true },
     { type: 'lowpass', f: o.bodyHz, q: fixed(0.5), tau: o.bodyTau, gain: o.body, attack: fixed(0.002), step: true },
-    { kind: 'thud', f: [70, 130], tau: [0.015, 0.025], gain: o.thud, step: true },
+    ...(o.thud > 0 ? [{ kind: 'thud', f: [70, 130], tau: [0.015, 0.025], gain: o.thud, step: true } as Layer] : []),
     { type: 'bandpass', f: o.slapHz, q: fixed(0.5), tau: fixed(o.slapTau), gain: o.slap, step: true },
   ];
   if (o.roll > 0) l.push({ type: 'bandpass', dt: [0.015, 0.05], f: [500, 1500], q: fixed(0.4), tau: [0.05, 0.1], attack: [0.03, 0.06], gain: o.roll, spread: 10, step: true });
@@ -119,10 +119,14 @@ const SNOW = LOUD * 0.27;
 const GROUNDS: Record<Surface, Layer[]> = {
   // bare foot on tile, calibrated on a bare-foot recording the owner judged "really captures the slap of a foot on tile" (onset 4 ms, -20 dB in 8 ms, 2 to 16 kHz 6 to 12 dB above 1 kHz): a bright slap, hardly any body
   tile: [
-    ...impact({ click: 2.2, clickTau: [0.001, 0.0014], clickHz: [4500, 9500], body: 0.12, bodyHz: [150, 300], bodyTau: [0.004, 0.006], thud: 0.01, slap: 0.5, slapHz: [2600, 5000], slapTau: 0.0016, roll: 0 }),
+    ...impact({ click: 3.4, clickTau: [0.001, 0.0014], clickHz: [4500, 9500], body: 0.14, bodyHz: [150, 300], bodyTau: [0.003, 0.005], thud: 0, slap: 0.5, slapHz: [2600, 5000], slapTau: 0.0016, roll: 0 }),
     // the room's ring, from the owner's tile clip: in the tail (50 to 250 ms) the energy is below 300 Hz and in one broad band 2 to 6 kHz, with the middle (300 to 1500 Hz) 9 to 12 dB lower
-    { type: 'lowpass', f: [180, 260], q: fixed(0.7), tau: [0.035, 0.045], gain: 0.035, step: true, attack: fixed(0.003) },
-    { type: 'bandpass', f: [2400, 5200], q: fixed(0.7), tau: [0.03, 0.04], gain: 0.22, step: true, attack: fixed(0.003) },
+    // pitched ring: the real tail has narrow lines near 2.45 kHz and 3.65 to 3.95 kHz (and a faint hum under 300 Hz); resonant bands, not a wash
+    { type: 'bandpass', f: [2400, 2520], q: fixed(8), tau: [0.06, 0.08], gain: 0.55, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [3600, 3750], q: fixed(8), tau: [0.06, 0.08], gain: 0.55, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [3900, 4050], q: fixed(8), tau: [0.05, 0.07], gain: 0.45, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [2300, 5200], q: fixed(0.7), tau: [0.03, 0.04], gain: 0.2, step: true, attack: fixed(0.002) },
+    { type: 'lowpass', f: [150, 220], q: fixed(0.7), tau: [0.05, 0.07], gain: 0.03, step: true, attack: fixed(0.003) },
   ],
   // dry stone: no give, so a sharp click, a low body and a quick slap; the room does the rest
   marble: impact({ click: 0.8, clickHz: [3000, 8000], body: 0.5, bodyHz: [350, 600], bodyTau: [0.02, 0.032], thud: 0.025, slap: 0.12, slapHz: [900, 2300], slapTau: 0.005, roll: 0.03 }),

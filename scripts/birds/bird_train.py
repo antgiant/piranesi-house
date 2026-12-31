@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bird_sf as B
 
 
-def find_calls(x, sr, lo=300, hi=5000, rise_db=9.0, min_dur=0.06, max_dur=1.2, bridge=0.04):
+def find_calls(x, sr, lo=300, hi=5000, rise_db=9.0, min_dur=0.06, max_dur=float(os.environ.get('MAX_DUR', 1.2)), bridge=float(os.environ.get('BRIDGE', 0.04))):
     y = sosfiltfilt(butter(4, [lo, hi], 'bp', fs=sr, output='sos'), x)
     h = int(0.01 * sr)
     env = np.sqrt(np.convolve(y ** 2, np.ones(h) / h, 'same')[::h] + 1e-12)

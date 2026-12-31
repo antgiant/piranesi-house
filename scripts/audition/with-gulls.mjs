@@ -122,7 +122,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
       if (mute.includes('tide')) a.tide = { ...a.tide, kind: 'none', gain: 0 };
     }
     if (stem === 'game') {                               // everything, with the gulls of the chosen situation
-      a.birds = { ...a.birds, mode: birdMode, perMinute: species === 'blackbird' ? 12 : birdMode === 'nesting' || birdMode === 'noisy' ? 110 : 40, loudness: species === 'blackbird' ? 0.5 : 0.7 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
+      a.birds = { ...a.birds, mode: birdMode, perMinute: species === 'blackbird' ? 12 : species === 'owl' ? 120 : birdMode === 'nesting' || birdMode === 'noisy' ? 110 : 40, loudness: species === 'blackbird' ? 0.5 : 0.7, season: { ...(a.birds.season ?? {}), owls: true, songbirds: true } }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
     } else {                                                    // the hall's own sounds, no birds
       a.birds = { ...a.birds, perMinute: 0 }; for (const p of a.portals) p.birds = { ...p.birds, perMinute: 0 };
     }
@@ -135,9 +135,10 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   if (stem === 'game' && species !== 'sparrow') {
     const bin = atob(libB64), u8 = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    const bb = species === 'blackbird', rk = species === 'rook';
+    const bb = species === 'blackbird', rk = species === 'rook', ow = species === 'owl';
     e.voices2.set(species, bb
       ? new window.GullVoice(window.parseLibrary(u8, ['song', 'alarm'], (b, lv) => (lv === 9 ? window.decodeTracks(b) : window.decodeSf(b))), ctx, (n) => (n.level === 9 ? window.synthTracks(n.recipe) : window.synthSf(n.recipe, { seed: 2 })), 500, { ordered: ['song', 'alarm'], afterEnd: ['song', 'alarm'], bout: { song: [4, 9], alarm: [3, 9] } })
+      : ow ? new window.GullVoice(window.parseLibrary(u8, ['screech'], (b) => window.decodeSf(b)), ctx, (n) => window.synthSf(n.recipe, { seed: 2, rounds: 12 }), 300, { bout: { screech: [1, 1] } })
       : new window.GullVoice(window.parseLibrary(u8, ...(rk ? [['caw'], (b) => window.decodeSf(b)] : [])), ctx, rk ? (n) => window.synthSf(n.recipe, { seed: 2 }) : undefined, rk ? 120 : 450));
   }
   if (stem === 'gull') {
@@ -151,7 +152,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
   if (species === 'sparrow') { const c = e.constructor; }
   const logs = []; const gvv = e.voices2.get(species); if (gvv) { const pl = gvv.play.bind(gvv); gvv.play = (plan, t, loud, out, dop) => { logs.push([+t.toFixed(1), +loud.toFixed(3), plan.notes.length, +plan.notes[0].gain.toFixed(2), +plan.notes[0].pitch.toFixed(3), plan.notes[0].at]); return pl(plan, t, loud, out, dop); }; }
   if (prewarm && gvv) for (const n of gvv.lib.notes) gvv.buffer(n);
-  if (species === 'blackbird') { const ob = e.bird.bind(e); e.bird = (sp, ...r) => ob('blackbird', ...r); }     // the sheltering scene picks sparrows and rooks too: here every call is the blackbird's
+  if (species === 'blackbird' || species === 'owl') { const ob = e.bird.bind(e); e.bird = (sp, ...r) => ob(species, ...r); }     // the sheltering scene picks sparrows and rooks too: here every call is the blackbird's
   const starts = []; const cbs = ctx.createBufferSource.bind(ctx); ctx.createBufferSource = () => { const n = cbs(); const st = n.start.bind(n); n.start = (w) => { starts.push(+(w ?? 0).toFixed(2)); return st(w); }; return n; };
   for (let t = 0; t < secs - 0.01; t += 0.2) {
     ctx.__t = t;

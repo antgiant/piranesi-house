@@ -54,10 +54,11 @@ import { GullVoice } from '${ROOT}src/audio/gull/voice';
 import { parseLibrary } from '${ROOT}src/audio/gull/library';
 import { decodeSf, synthSf } from '${ROOT}src/audio/gull/sf';
 import { decodeTracks, synthTracks } from '${ROOT}src/audio/gull/tracks';
+import { decodeClaps, synthClaps } from '${ROOT}src/audio/gull/claps';
 import { vestibuleCell } from '${ROOT}src/world/layout';
 import { leaksOf } from '${ROOT}src/world/leaks';
 import { hydrologyAt } from '${ROOT}src/sim/hydrology';
-Object.assign(window as any, { AudioEngine, audioFor, createWorld, getHall, sceneAtWorldTime, MS, wallPoint, headingOfMove, vestibuleCell, leaksOf, hydrologyAt, GullVoice, parseLibrary, decodeSf, decodeTracks, synthTracks, synthSf });
+Object.assign(window as any, { AudioEngine, audioFor, createWorld, getHall, sceneAtWorldTime, MS, wallPoint, headingOfMove, vestibuleCell, leaksOf, hydrologyAt, GullVoice, parseLibrary, decodeSf, decodeTracks, synthTracks, synthSf, decodeClaps, synthClaps });
 `);
 execFileSync(`${ROOT}node_modules/.bin/esbuild`, [`${tmp}/entry.ts`, '--bundle', '--format=iife', `--outfile=${tmp}/w.js`, '--log-level=error']);
 const code = readFileSync(`${tmp}/w.js`, 'utf8');
@@ -138,7 +139,7 @@ const r = await page.evaluate(async ([stem, seed, secs, gullB64, gullRate, gullC
     const bb = species === 'blackbird', rk = species === 'rook', ow = species === 'owl', al = species === 'albatross';
     e.voices2.set(species, bb
       ? new window.GullVoice(window.parseLibrary(u8, ['song', 'alarm'], (b, lv) => (lv === 9 ? window.decodeTracks(b) : window.decodeSf(b))), ctx, (n) => (n.level === 9 ? window.synthTracks(n.recipe) : window.synthSf(n.recipe, { seed: 2 })), 500, { ordered: ['song', 'alarm'], afterEnd: ['song', 'alarm'], bout: { song: [4, 9], alarm: [3, 9] } })
-      : al ? new window.GullVoice(window.parseLibrary(u8, ['greet'], (b) => window.decodeSf(b)), ctx, (n) => window.synthSf(n.recipe, { seed: 2, rounds: 12 }), 150, { bout: { greet: [2, 7] } })
+      : al ? new window.GullVoice(window.parseLibrary(u8, ['clap'], (b) => window.decodeClaps(b)), ctx, (n) => window.synthClaps(n.recipe, { seed: 2 }), 300, { ordered: ['clap'], afterEnd: ['clap'], bout: { clap: [3, 9] } })
       : ow ? new window.GullVoice(window.parseLibrary(u8, ['screech'], (b) => window.decodeSf(b)), ctx, (n) => window.synthSf(n.recipe, { seed: 2, rounds: 12 }), 300, { bout: { screech: [1, 1] } })
       : new window.GullVoice(window.parseLibrary(u8, ...(rk ? [['caw'], (b) => window.decodeSf(b)] : [])), ctx, rk ? (n) => window.synthSf(n.recipe, { seed: 2 }) : undefined, rk ? 120 : 450));
   }

@@ -16,8 +16,6 @@ PLANS = {   # species: (kinds in the game's order, per kind: list of (recording,
     # (recording, notes wanted, extra short notes under 0.2 s, extra long notes over 0.7 s): one call, but it comes in every length (owner), so the game can use short clipped ones when the colony is stirred and long drawn-out ones when it is calm
     # the barn owl's screech: the owner's choice of one English recording, XC1098022 (Hessay, York), a clean one that cuts through the hall noise; the owl is rare, one bird is enough
     'owl': (['screech'], {'screech': [('1098022', 0, 0, 0)]}),
-    # the albatross pair ("alone of their kind": two birds): the southern royal pair at their nest in New Zealand and the wandering pair at theirs in France, the nest greeting in every length, from a short pulse to a whirring train
-    'albatross': (['greet'], {'greet': [('34746', 0, 0, 0), ('34747', 0, 0, 0), ('34745', 0, 0, 0), ('623841', 0, 0, 0), ('623847', 0, 0, 0)]}),
     'rook': (['caw'], {'caw': [('call_666097', 0, 0, 0), ('call_647763', 0, 0, 0), ('call_944398', 5, 3, 2), ('call_1027532', 5, 3, 0), ('call_674819', 5, 0, 1), ('call_667310', 5, 0, 1), ('flight_469535', 4, 4, 2), ('alarm_1055738', 3, 4, 0)]}),
 }
 

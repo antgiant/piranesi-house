@@ -26,6 +26,7 @@ import { SparrowVoice, SPARROW_MIX, type CallVoice } from './sparrow/voice';
 import { GullVoice, MIX, type GullSituation } from './gull/voice';
 import { loadLibrary, type NoteDecoder } from './gull/library';
 import { decodeTracks, synthTracks } from './gull/tracks';
+import { decodeClaps, synthClaps } from './gull/claps';
 import { decodeSf, synthSf } from './gull/sf';
 import type { LibNote } from './gull/library';
 import { REF_DISTANCE, airCutoffHz, bearingPosition, distanceOf, dopplerRatio, flybyPath, perchPosition, polar, positionAt, stageCell, toPolar, velocityOf, type Flyby, type Vec3 } from './spatial';
@@ -74,7 +75,8 @@ interface VoiceConf { gain: number; make?: (ctx: BaseAudioContext) => CallVoice;
 /** A rook has one kind of call, the caw, with small differences in pitch and texture from bird to bird. */
 const ROOK_MIX: Record<string, number> = { caw: 1 };
 const OWL_MIX: Record<string, number> = { screech: 1 };
-const ALBATROSS_MIX: Record<string, number> = { greet: 1 };
+const ALBATROSS_MIX: Record<string, number> = { clap: 1 };
+const ALBATROSS_OPTS = { ordered: ['clap'], afterEnd: ['clap'], bout: { clap: [3, 9] as [number, number] } };
 export const BLACKBIRD_MIX = (songSeason: boolean): Record<string, number> => (songSeason ? { song: 3, alarm: 1 } : { alarm: 1 });
 /** A strophe is four to nine motifs in order, its gaps counted from where the last motif ended; an alarm is a train of three to nine "chink" notes the same way (the song's model: the alarm is one clean recording of a bird's trains). */
 const BLACKBIRD_OPTS = { ordered: ['song', 'alarm'], afterEnd: ['song', 'alarm'], bout: { song: [4, 9], alarm: [3, 9] } as Record<string, [number, number]> };
@@ -85,8 +87,8 @@ const VOICES: Partial<Record<Species, VoiceConf>> = {
   blackbird: { gain: 2.5, file: 'blackbird.bin.gz', kinds: ['song', 'alarm'], decode: (b, level) => (level === 9 ? decodeTracks(b) : decodeSf(b)), synth: (n) => (n.level === 9 ? synthTracks(n.recipe as never) : synthSf(n.recipe as never, { seed: 2 })), highpass: 500, opts: BLACKBIRD_OPTS, mix: (_m, songSeason) => BLACKBIRD_MIX(songSeason) },
   // the barn owl (the book's "pale owl"): its screech, the rook's fine model; rare, at night
   owl: { gain: 1.6, file: 'owl.bin.gz', kinds: ['screech'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2, rounds: 12 }), highpass: 300, opts: { bout: { screech: [1, 1] } }, mix: () => OWL_MIX },
-  // the albatross pair at their nest: the greeting, a clacking whirr of pulses (royal and wandering albatross recordings), in every length
-  albatross: { gain: 3, file: 'albatross.bin.gz', kinds: ['greet'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2, rounds: 12 }), highpass: 150, opts: { bout: { greet: [2, 7] } }, mix: () => ALBATROSS_MIX },
+  // the albatross pair's bill clapping (the vocal greeting would not carry in the House: the owner dropped it): clap trains from Laysan and northern royal albatross recordings, the rhythm of the real trains
+  albatross: { gain: 5, file: 'albatross.bin.gz', kinds: ['clap'], decode: (b) => decodeClaps(b), synth: (n) => synthClaps(n.recipe as never, { seed: 2 }), highpass: 300, opts: ALBATROSS_OPTS, mix: () => ALBATROSS_MIX },
   rook: { gain: 1, file: 'rook.bin.gz', kinds: ['caw'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2 }), highpass: 120, mix: () => ROOK_MIX },
 };
 /** Which of the gull's situations (how often each call kind is used) a bird scene is. */

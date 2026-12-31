@@ -3,33 +3,32 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { parseLibrary } from '../src/audio/gull/library';
 import { planCall, mulberry32 } from '../src/audio/gull/voice';
-import { decodeSf, synthSf } from '../src/audio/gull/sf';
+import { decodeClaps, synthClaps } from '../src/audio/gull/claps';
 
-const lib = parseLibrary(new Uint8Array(gunzipSync(readFileSync('public/albatross.bin.gz'))), ['greet'], (b) => decodeSf(b));
+const lib = parseLibrary(new Uint8Array(gunzipSync(readFileSync('public/albatross.bin.gz'))), ['clap'], (b) => decodeClaps(b));
 
-describe('the albatross pair at the nest', () => {
-  it('has a greeting in every length, from a short pulse to a whirr, from several recordings', () => {
-    expect(lib.voices.length).toBeGreaterThanOrEqual(4);
-    expect(lib.notes.length).toBeGreaterThanOrEqual(40);
-    const d = lib.notes.map((n) => n.dur);
-    expect(Math.min(...d)).toBeLessThan(0.2);
-    expect(Math.max(...d)).toBeGreaterThan(1.0);
+describe('the albatross bill clapping', () => {
+  it('has claps from several birds, each a few to a hundred milliseconds', () => {
+    expect(lib.voices.length).toBeGreaterThanOrEqual(3);
+    expect(lib.notes.length).toBeGreaterThanOrEqual(60);
+    for (const n of lib.notes) { expect(n.dur).toBeGreaterThan(0.004); expect(n.dur).toBeLessThan(0.2); }
   });
-  it('rebuilds notes as finite, audible, unclipped sound of the stored length', () => {
-    for (const n of lib.notes.filter((_, i) => i % 6 === 0)) {
-      const y = synthSf(n.recipe as never, { seed: 2, rounds: 4 });
+  it('rebuilds a clap as finite, audible, unclipped sound that dies away', () => {
+    for (const n of lib.notes.filter((_, i) => i % 5 === 0)) {
+      const y = synthClaps(n.recipe as never, { seed: 2 });
       expect(y.every(Number.isFinite)).toBe(true);
       let p = 0; for (const v of y) p = Math.max(p, Math.abs(v));
       expect(p).toBeGreaterThan(0.03); expect(p).toBeLessThan(1.5);
-      expect(Math.abs(y.length / 44100 - n.dur)).toBeLessThan(0.12);
+      expect(Math.abs(y.length / 44100 - n.dur)).toBeLessThan(0.08);
     }
   });
-  it('a greeting is two to seven notes from one bird, in order, not overlapping wildly', () => {
+  it('a train is 2 to 9 claps from one bird, in time order, with real gaps between them', () => {
     for (let seed = 1; seed <= 30; seed++) {
-      const p = planCall(lib, 'greet', mulberry32(seed), [2, 7])!;
-      expect(p.notes.length).toBeGreaterThanOrEqual(2); expect(p.notes.length).toBeLessThanOrEqual(7);
+      const p = planCall(lib, 'clap', mulberry32(seed), [3, 9], ['clap'], undefined, ['clap'])!;
+      expect(p.notes.length).toBeGreaterThanOrEqual(2); expect(p.notes.length).toBeLessThanOrEqual(9);
       expect(new Set(p.notes.map((n) => n.note.voice)).size).toBe(1);
-      for (let i = 1; i < p.notes.length; i++) expect(p.notes[i]!.at).toBeGreaterThanOrEqual(p.notes[i - 1]!.at);
+      for (let i = 1; i < p.notes.length; i++) expect(p.notes[i]!.at).toBeGreaterThan(p.notes[i - 1]!.at);
+      expect(p.duration).toBeLessThan(6);
     }
   });
 });

@@ -89,6 +89,38 @@ function plan(surface: Surface, r: Rng): Hit[] {
       for (let i = 0, n = 8 + Math.floor(r() * 8); i < n; i++) hits.push({ dt: Math.pow(r(), 1.4) * 0.16, kind: 'noise', f: logBetween(r, 300, 1100), tau: between(r, 0.006, 0.016), gain: 0.12 * wobble(r, 14) * LOUD * 0.27, q: between(r, 0.8, 1.6) });
       return hits;
     }
+    case 'gravel': { // shingle and pea gravel (measured: pea gravel, pebble beaches, bare feet on pebbles): the stones give and shift; most energy 500 Hz to 2 kHz, a gentle slope down (about -10 dB at 250 Hz, -8 dB at 4 kHz), the footfall falls over a third of a second, steps' levels spread by 16 dB
+      const hits: Hit[] = [
+        { dt: 0, kind: 'thud', f: between(r, 120, 260), tau: 0.012, gain: 0.03 * wobble(r, 8) },
+        { dt: 0, kind: 'noise', type: 'lowpass', f: logBetween(r, 300, 650), q: 0.5, tau: between(r, 0.04, 0.09), gain: 0.4 * wobble(r, 12) * LOUD * 0.5, attack: 0.004 },
+        { dt: between(r, 0.01, 0.03), kind: 'noise', type: 'bandpass', f: logBetween(r, 600, 1600), q: 0.4, tau: between(r, 0.1, 0.22), gain: 0.16 * wobble(r, 12), attack: between(r, 0.02, 0.05) }, // the pile shifting
+      ];
+      for (let i = 0, n = 26 + Math.floor(r() * 22); i < n; i++) {
+        const u = Math.pow(r(), 1.4);
+        hits.push({ dt: u * 0.36, kind: 'noise', f: logBetween(r, 500, 3800), tau: between(r, 0.008, 0.03), gain: 0.2 * wobble(r, 16) * (1 - 0.6 * u), q: between(r, 0.8, 1.8) });
+      }
+      return hits;
+    }
+    case 'barnacle': { // bare foot on rock crusted with barnacles (no recording of this exists to measure: built from a hard rock footfall, the crush of shell underfoot (crushed shell, mussels: energy 500 Hz to 2 kHz, a sharp edge) and the crackle of barnacles themselves: dense ticks a few milliseconds long, 2 to 9 kHz)
+      const hits = foot(r, { click: 0.2, clickHz: [2000, 5000], body: 0.3, bodyHz: [300, 520], bodyTau: [0.02, 0.03], thud: 0.012, slap: 0.16, slapHz: [800, 1800], slapTau: 0.008, roll: 0.03 });
+      for (let i = 0, n = 30 + Math.floor(r() * 30); i < n; i++) {
+        const u = Math.pow(r(), 1.6);
+        hits.push({ dt: u * 0.2, kind: 'noise', type: 'bandpass', f: logBetween(r, 1500, 6000), tau: between(r, 0.0015, 0.004), gain: 0.1 * wobble(r, 20) * (1 - 0.6 * u), q: between(r, 1.2, 3) });
+      }
+      for (let i = 0, n = 3 + Math.floor(r() * 5); i < n; i++) hits.push({ dt: between(r, 0.005, 0.12), kind: 'noise', f: logBetween(r, 700, 2200), tau: between(r, 0.006, 0.014), gain: 0.2 * wobble(r, 14), q: 1.4 }); // shells breaking
+      return hits;
+    }
+    case 'kelp': { // bare foot on wet seaweed (measured: a walk on seaweed): a soft low body, a wet slap, the slide of the foot on slime that fades over a fifth of a second, and a few bladders popping and squelches
+      const hits: Hit[] = [
+        { dt: 0, kind: 'noise', type: 'lowpass', f: logBetween(r, 160, 320), q: 0.5, tau: between(r, 0.04, 0.07), gain: 0.55 * wobble(r, 8) * LOUD * 0.5, attack: 0.004 },
+        { dt: 0, kind: 'thud', f: between(r, 70, 130), tau: 0.025, gain: 0.04 * wobble(r, 8) },
+        { dt: 0, kind: 'noise', type: 'bandpass', f: logBetween(r, 500, 1500), q: 0.5, tau: between(r, 0.02, 0.04), gain: 0.28 * wobble(r, 10) },
+        { dt: between(r, 0.01, 0.04), kind: 'noise', type: 'bandpass', f: logBetween(r, 1200, 3200), q: 0.5, tau: between(r, 0.08, 0.16), gain: 0.12 * wobble(r, 10), attack: between(r, 0.02, 0.05) },
+      ];
+      for (let i = 0, n = r() < 0.7 ? 1 + Math.floor(r() * 4) : 0; i < n; i++) hits.push({ dt: between(r, 0.01, 0.2), kind: 'noise', f: logBetween(r, 900, 3200), tau: between(r, 0.004, 0.009), gain: 0.2 * wobble(r, 14), q: between(r, 2, 4) }); // a bladder pops
+      for (let i = 0, n = r() < 0.6 ? 1 + Math.floor(r() * 2) : 0; i < n; i++) hits.push({ dt: between(r, 0.03, 0.18), kind: 'bubble', f: logBetween(r, 350, 1400), tau: between(r, 0.012, 0.025), gain: 0.06 * wobble(r, 10) });
+      return hits;
+    }
     case 'rubble': { // loose stones: a soft thud (the stones give), and a crowd of grains over about a fifth of a second, from sharp to dull
       const hits: Hit[] = [{ dt: 0, kind: 'thud', f: between(r, 220, 380), tau: 0.009, gain: 0.012 * wobble(r, 8) }];
       for (let i = 0, n = 16 + Math.floor(r() * 14); i < n; i++) {

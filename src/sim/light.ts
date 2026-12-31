@@ -1,7 +1,7 @@
 import type { Hall } from '../world/hall';
 import type { World } from '../world/world';
 import { hashInts } from '../world/rng';
-import { birdSeason, type BirdSeason } from './seasons';
+import { birdSeason, SONG_BY_PHASE, type BirdSeason } from './seasons';
 import { clock, daylightPermille, moon, moonInDoorway, sunTimes, type SunPhase } from './time';
 import type { LocalWeather, Weather } from './weather';
 
@@ -53,7 +53,8 @@ export interface BirdScene {
 
 export function birdsAt(hall: Hall, t: number, w: Weather, lw: LocalWeather, light: Light, tideDepthDm = 0, seed = 0): BirdScene {
   const c = clock(t);
-  const season = birdSeason(c.dayOfYear);
+  const season = { ...birdSeason(c.dayOfYear), songLevel: 0 };
+  season.songLevel = season.songbirds ? SONG_BY_PHASE[light.sunPhase] : 0;
   const none: BirdScene = { mode: 'none', loudness: 0, species: [], season };
   const night0 = light.sunPhase === 'night';
   // The upper halls are half open to the sky: birds ride the wind above them by day, and go quiet in storms and cloud.

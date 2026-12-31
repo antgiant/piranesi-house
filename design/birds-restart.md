@@ -310,3 +310,7 @@ garbled the species and missed file 4, a second pass on the intro and the end wi
 
 - Every living animal that has a voice in the book has one: albatross pair (bill clapping), herring gull, rook (crows share it), sparrow, blackbird, owl, buzzard. The generic gull/sparrow `chick` slot stays silent (owner: leave it off; the gull's begging calls cover the nesting halls).
 - **Sea life stays silent (owner).** Fish, shellfish, lobsters, starfish and octopuses were considered and judged not audible over the surf and the House's water and drips (the same reason the albatross voice was dropped). If it is ever wanted: only a faint close-range texture (barnacle crackle, a fish rising) in lower halls on a calm dry day at low tide, with the tide and water sounds checked first.
+
+## Step 16: song by the hour (the list, item 2)
+
+- `season.songLevel` (set in `light.ts` from the sun's phase; 0 out of song season): dawn 2.2, dusk 1.6, day 0.7, night 0.15 (`SONG_BY_PHASE` in `seasons.ts`). The engine multiplies the `song` weight of the mix by it (blackbird and sparrow both have a `song` kind), so song is the bulk of a dawn or dusk call and a minor part of the day's. Alarm and the other kinds are unchanged. The numbers are my choice (real song does peak at dawn, with a smaller evening peak); the book has no dawn chorus, so this only reshapes the few places the little birds already sing (the rain-sheltering halls and the foraging halls). Change `SONG_BY_PHASE` to taste.

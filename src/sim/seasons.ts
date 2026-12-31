@@ -13,7 +13,12 @@ export interface BirdSeason {
   fledglings: boolean;
   /** Gulls have come back to the colony and are paired up and incubating: March to May. */
   nesting: boolean;
+  /** How much of the song mix is song, by the time of day (1 = the usual share): birds sing most at dawn and again at dusk, least at night. 0 out of song season. Set by the light, not the date. */
+  songLevel?: number;
 }
+
+/** The song's share by the sun's phase (a dawn and a dusk chorus; a little in the day; hardly any at night). */
+export const SONG_BY_PHASE: Record<'night' | 'dawn' | 'day' | 'dusk', number> = { dawn: 2.2, dusk: 1.6, day: 0.7, night: 0.15 };
 
 export function birdSeason(dayOfYear: number): BirdSeason {
   const d = ((Math.floor(dayOfYear) - 1) % 365 + 365) % 365 + 1;

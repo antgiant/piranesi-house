@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { speciesFor, BLACKBIRD_MIX } from '../src/audio/engine';
+import { SONG_BY_PHASE } from '../src/sim/seasons';
 import { birdSeason } from '../src/sim/seasons';
 import { sceneAtWorldTime } from '../src/sim/scene';
 import { dailyTempSwing, weatherAt } from '../src/sim/weather';
@@ -32,6 +33,13 @@ describe('the year in the birds', () => {
     expect(BLACKBIRD_MIX(true).song).toBeGreaterThan(0);
     expect(BLACKBIRD_MIX(false).song).toBeUndefined();
     expect(BLACKBIRD_MIX(false).alarm).toBeGreaterThan(0);
+  });
+  it('song is weighted by the hour: most at dawn, then dusk, a little by day, hardly at night', () => {
+    expect(SONG_BY_PHASE.dawn).toBeGreaterThan(SONG_BY_PHASE.dusk);
+    expect(SONG_BY_PHASE.dusk).toBeGreaterThan(1);
+    expect(SONG_BY_PHASE.day).toBeLessThan(1);
+    expect(SONG_BY_PHASE.night).toBeLessThan(SONG_BY_PHASE.day);
+    expect(SONG_BY_PHASE.night).toBeGreaterThan(0);
   });
   it('puts the right voices in each season', () => {
     const summer = birdSeason(170), winter = birdSeason(330);

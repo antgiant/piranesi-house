@@ -181,6 +181,8 @@ export class AudioEngine {
   private voicesLoading = new Set<Species>();
   /** Whether the blackbird sings now (February to July); set from the scene whose bird is being called. Out of season it only sounds its alarm. */
   private songSeason = true;
+  /** The share of song in the mix by the hour (seasons.ts SONG_BY_PHASE). */
+  private songLevel = 1;
   private answerDepth = 0;
   private draughtGain!: GainNode;
   private hissGain!: GainNode;
@@ -883,7 +885,7 @@ export class AudioEngine {
       }
       if (p.birds.perMinute > 0 && t >= v.nextBird) {
         const ks = speciesFor(p.birds.mode, p.birds.season);
-        this.songSeason = p.birds.season?.songbirds ?? true;
+        this.songSeason = p.birds.season?.songbirds ?? true; this.songLevel = p.birds.season?.songLevel ?? 1;
         if (ks.length) { this.bird(ks[Math.floor(Math.random() * ks.length)] as Species, t + 0.02, p.birds.loudness * 1.6, v.bus, undefined, p.birds.mode); this.portalEvents++; }
         v.nextBird = t + (60 / p.birds.perMinute) * rand(0.5, 1.6);
       }
@@ -903,7 +905,7 @@ export class AudioEngine {
     if (a.birds.perMinute > 0 && kinds.length > 0 && t >= this.nextBird) {
       // roosting birds are asleep: the owl is the one voice, and it calls one time in eight
       if (a.birds.mode === 'roosting' && Math.random() > 0.125) { this.nextBird = t + (60 / a.birds.perMinute) * rand(0.5, 1.6); } else
-      this.songSeason = a.birds.season?.songbirds ?? true;
+      this.songSeason = a.birds.season?.songbirds ?? true; this.songLevel = a.birds.season?.songLevel ?? 1;
       this.bird(kinds[Math.floor(Math.random() * kinds.length)] as Species, t + 0.02, a.birds.loudness, undefined, undefined, a.birds.mode);
       // a breeding colony is a continuous bed of overlapping voices (measured on colony recordings: 90 to 220 call onsets a minute, the level moving only a few decibels)
       this.nextBird = t + (60 / a.birds.perMinute) * rand(0.5, 1.6);
@@ -1041,7 +1043,9 @@ export class AudioEngine {
     }
     // how stirred the colony is (rooks): mostly calm, sometimes alarmed, and a call taken up by neighbours is more urgent than the first
     const arousal = sp === 'rook' ? Math.min(1, 0.05 + 0.35 * Math.random() ** 2 + 0.3 * this.answerDepth + (Math.random() < 0.08 ? 0.5 : 0)) : undefined;
-    gv.call(conf.mix(mode ?? 'foraging', this.songSeason), t, loud * conf.gain, dest, Math.random, doppler, undefined, arousal);
+    const mixNow = conf.mix(mode ?? 'foraging', this.songSeason);
+    if (mixNow.song && this.songLevel !== 1) { const sc = { ...mixNow }; sc.song = mixNow.song * this.songLevel; if (sc.song <= 0) delete sc.song; gv.call(Object.keys(sc).length ? sc : mixNow, t, loud * conf.gain, dest, Math.random, doppler, undefined, arousal); } else
+    gv.call(mixNow, t, loud * conf.gain, dest, Math.random, doppler, undefined, arousal);
     // birds in a colony set one another off: a call is taken up by neighbours (each in its own place) and the chorus builds
     const catching = (sp === 'gull' && (mode === 'nesting' || mode === 'feeding')) || (sp === 'rook' && mode === 'noisy') || (sp === 'sparrow' && mode === 'murmuration');
     if (catching && !out0 && this.answerDepth < 3 && Math.random() < 0.55 - 0.15 * this.answerDepth) {

@@ -121,8 +121,8 @@ const GROUNDS: Record<Surface, Layer[]> = {
   tile: [
     ...impact({ click: 2.2, clickTau: [0.001, 0.0014], clickHz: [4500, 9500], body: 0.12, bodyHz: [150, 300], bodyTau: [0.004, 0.006], thud: 0.01, slap: 0.5, slapHz: [2600, 5000], slapTau: 0.0016, roll: 0 }),
     // the room's ring, from the owner's tile clip: in the tail (50 to 250 ms) the energy is below 300 Hz and in one broad band 2 to 6 kHz, with the middle (300 to 1500 Hz) 9 to 12 dB lower
-    { type: 'lowpass', f: [180, 260], q: fixed(0.7), tau: [0.07, 0.09], gain: 0.035, step: true, attack: fixed(0.003) },
-    { type: 'bandpass', f: [2400, 5200], q: fixed(0.7), tau: [0.06, 0.08], gain: 0.22, step: true, attack: fixed(0.003) },
+    { type: 'lowpass', f: [180, 260], q: fixed(0.7), tau: [0.035, 0.045], gain: 0.035, step: true, attack: fixed(0.003) },
+    { type: 'bandpass', f: [2400, 5200], q: fixed(0.7), tau: [0.03, 0.04], gain: 0.22, step: true, attack: fixed(0.003) },
   ],
   // dry stone: no give, so a sharp click, a low body and a quick slap; the room does the rest
   marble: impact({ click: 0.8, clickHz: [3000, 8000], body: 0.5, bodyHz: [350, 600], bodyTau: [0.02, 0.032], thud: 0.025, slap: 0.12, slapHz: [900, 2300], slapTau: 0.005, roll: 0.03 }),

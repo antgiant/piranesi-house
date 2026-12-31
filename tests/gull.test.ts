@@ -48,6 +48,19 @@ describe('the gull\'s behaviour', () => {
     for (let i = 1; i < ns.length; i++) expect(ns[i]!.at).toBeGreaterThan(ns[i - 1]!.at);
     expect(plan!.duration).toBeGreaterThan(2);
   });
+  it('the kek is a run of three to five short separate bursts, five a second (the owner\'s first recording); the yow is the long smooth call', () => {
+    const kek = lib.notes.filter((n) => lib.voices[n.voice]!.kind === 'kek');
+    expect(kek.length).toBeGreaterThanOrEqual(25);
+    for (const n of kek) { expect(n.dur).toBeGreaterThan(0.06); expect(n.dur).toBeLessThan(0.15); }
+    for (let seed = 1; seed <= 20; seed++) {
+      const p = planCall(lib, 'kek', mulberry32(seed))!;
+      expect(p.notes.length).toBeGreaterThanOrEqual(3); expect(p.notes.length).toBeLessThanOrEqual(5);
+      for (let i = 1; i < p.notes.length; i++) { const gap = p.notes[i]!.at - p.notes[i - 1]!.at; expect(gap).toBeGreaterThan(0.1); expect(gap).toBeLessThan(0.45); }
+    }
+    const yow = lib.notes.filter((n) => lib.voices[n.voice]!.kind === 'yow');
+    expect(yow.length).toBeGreaterThanOrEqual(25);
+    expect(Math.min(...yow.map((n) => n.dur))).toBeGreaterThan(0.12);
+  });
   it('gives the same call for the same seed, and different calls for different seeds', () => {
     const sig = (s: number) => planCall(lib, 'kek', mulberry32(s))!.notes.map((n) => `${lib.notes.indexOf(n.note)}@${n.at.toFixed(2)}`).join();
     expect(sig(1)).toBe(sig(1));

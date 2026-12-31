@@ -21,9 +21,12 @@ KINDS = {'long': 0, 'yow': 1, 'kek': 2, 'mew': 3, 'beg': 4, 'flight': 5, 'alarm'
 PLAN = [
     ('long', 'long_XC412743', {0: 3, 1: 6, 2: 4}, None),
     ('long', 'long_XC330973', {0: 2, 1: 5, 2: 3}, None),
-    ('yow', 'alarm_OWN4', {3: 12}, lambda n: n.get('cluster') in (0, 1)),
-    ('yow', 'alarm_OWN1', {3: 7}, lambda n: n.get('cluster') == 2),
-    ('kek', 'alarm_OWN3', {3: 10}, lambda n: n.get('cluster') == 3),
+    # the yow is the owner's smooth calls, all four measured groups (A short falling, B, C, D); the burst calls are left out of it (they are the kek, below)
+    ('yow', 'alarm_OWN4', {3: 12}, lambda n: n.get('cluster') in (0, 1) and not is_burst_call(n)),
+    ('yow', 'alarm_OWN1', {3: 7}, lambda n: n.get('cluster') == 2 and not is_burst_call(n)),
+    ('yow', 'alarm_OWN3', {3: 10}, lambda n: n.get('cluster') == 3 and not is_burst_call(n)),
+    # the kek: a run of short separate bursts, each its own note (gull_kek.py; set KEK_LIB to its output)
+    ('kek', 'kek_OWN1', {3: 30}, None),
     ('mew', 'mew_XC112581', {3: 9}, None),
     ('mew', 'mew_XC1150087', {3: 6}, None),
     ('beg', 'beg_XC436943', {3: 7}, None),
@@ -31,6 +34,14 @@ PLAN = [
     ('flight', 'flight_XC636548', {3: 8}, None),
     ('alarm', 'alarm_XC804195', {3: 7}, None),
 ]
+
+
+# the owner's calls that are a run of short bursts (found by listening: a kek, not a yow), as (recording, start in s)
+BURST_CALLS = [('alarm_OWN1', t) for t in (21.45, 39.78, 51.49, 53.94, 58.32, 34.3)] + [('alarm_OWN4', t) for t in (0.9, 1.88, 2.75, 14.02, 20.24)]
+
+
+def is_burst_call(n):
+    return any(n['rid'] == r and abs(n['start'] - t) < 0.05 for r, t in BURST_CALLS)
 
 
 def feat(n):
@@ -60,6 +71,11 @@ def rhythms(lib, rid, kind, rng):
     for n in ns:
         trains.setdefault(n['train'], []).append(n)
     seqs = []
+    if kind == 'kek':
+        runs = {}
+        for n in ns:
+            runs.setdefault(n['train'], []).append(n)
+        return [[int(min(max((b['start'] - a['start']) * 100, 5), 250)) for a, b in zip(r[:-1], r[1:])] for r in runs.values() if len(r) >= 3]      # the real gaps of each real run
     if kind == 'long':
         for t in sorted(trains.values(), key=len, reverse=True)[:2]:
             if len(t) >= 8:
@@ -77,6 +93,8 @@ def rhythms(lib, rid, kind, rng):
 
 def main(libp, out, credits=None):
     lib = pickle.load(open(libp, 'rb'))
+    if os.environ.get('KEK_LIB'):
+        lib['notes'] = lib['notes'] + pickle.load(open(os.environ['KEK_LIB'], 'rb'))['notes']
     rng = np.random.default_rng(5)
     voices, notes, cred = [], [], {}
     for kind, rid, want, filt in PLAN:

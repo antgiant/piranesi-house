@@ -22,15 +22,15 @@ import gull_generate as GEN, gull_resynth as G, gull_render as R
 
 SR = 44100
 POOL = {  # voices by call kind: recordings with enough good notes
-    'yow': ['alarm_OWN1', 'alarm_OWN4', 'alarm_OWN3'],        # the owner's recordings, notes of groups B, C, D (cluster 0, 1, 2)
-    'kek': ['alarm_OWN3', 'alarm_OWN2'],                      # group A (cluster 3): the short falling note
+    'yow': ['alarm_OWN1', 'alarm_OWN4', 'alarm_OWN3'],        # the owner's recordings, notes of groups A, B, C, D (cluster 3, 0, 1, 2)
+    'kek': ['kek_OWN1'],                                     # the runs of short bursts (gull_kek.py)
     'long': ['long_XC330973', 'long_XC412743', 'long_XC412742', 'long_XC1173241', 'long_XC327084', 'long_XC412745'],
     'mew': ['mew_XC112581', 'mew_XC112582', 'mew_XC1150087', 'mew_XC1005243'],
     'alarm': ['alarm_OWN1', 'alarm_OWN2', 'alarm_OWN3', 'alarm_OWN4', 'alarm_XC804195', 'alarm_XC804205', 'alarm_XC1002938'],
     'beg': ['beg_XC436943', 'beg_XC845875', 'beg_XC951767'],
     'flight': ['flight_XC289797', 'flight_XC636548'],
 }
-WANT = {'yow': lambda n: n.get('cluster') in (0, 1, 2), 'kek': lambda n: n.get('cluster') == 3}
+WANT = {'yow': lambda n: n.get('cluster') in (0, 1, 2, 3), 'kek': lambda n: True}      # every smooth call is a yow; the kek is the bursts
 BOUT = {'yow': (1, 4), 'kek': (2, 8), 'long': None, 'mew': (1, 4), 'alarm': (2, 7), 'beg': (2, 5), 'flight': (2, 6)}
 
 

@@ -94,7 +94,7 @@ const at0: Range = [0, 0];
 export function grf(p: number, effort: number): number {
   const soft = 1 - effort, g = (c: number, w: number): number => Math.exp(-0.5 * ((p - c) / w) ** 2);
   const fade = p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.3);
-  return g(0.02, 0.02 + 0.02 * soft) + (0.1 + 0.05 * soft) * fade + (0.06 + 0.12 * soft) * g(0.4 + 0.07 * soft, 0.07);
+  return g(0.02, 0.02 + 0.02 * soft) + (0.1 + 0.05 * soft) * fade + (0.06 + 0.12 * soft) * g(0.25 + 0.1 * soft, 0.06);
 }
 /** How long the foot is down, seconds (a slower, gentler step has the foot down longer). */
 export const stanceSeconds = (effort: number): number => 0.4 + 0.1 * (1 - effort);
@@ -117,6 +117,8 @@ const heel = (gain: number, f: Range = [700, 3500]): Layer => ({ type: 'bandpass
 const SNOW = LOUD * 0.27;
 /** Every ground: what its footfall is made of (measured from recordings where one exists, see design/steps.md). */
 const GROUNDS: Record<Surface, Layer[]> = {
+  // bare foot on tile, calibrated on a bare-foot recording the owner judged "really captures the slap of a foot on tile" (onset 4 ms, -20 dB in 8 ms, 2 to 16 kHz 6 to 12 dB above 1 kHz): a bright slap, hardly any body
+  tile: impact({ click: 2.2, clickHz: [5000, 9500], body: 0.3, bodyHz: [250, 600], bodyTau: [0.008, 0.014], thud: 0.02, slap: 1.9, slapHz: [2000, 4500], slapTau: 0.004, roll: 0 }),
   // dry stone: no give, so a sharp click, a low body and a quick slap; the room does the rest
   marble: impact({ click: 0.8, clickHz: [3000, 8000], body: 0.5, bodyHz: [350, 600], bodyTau: [0.02, 0.032], thud: 0.025, slap: 0.12, slapHz: [900, 2300], slapTau: 0.005, roll: 0.03 }),
   // a film of water: the click is smothered, the slap dull, the body the same; and the foot leaves a small wet sound and a bubble or two
@@ -149,9 +151,9 @@ const GROUNDS: Record<Surface, Layer[]> = {
   // down (about -10 dB at 250 Hz, -8 dB at 4 kHz), the footfall falls over a third of a second, steps' levels spread by 16 dB. No pitched thud: it sounded like a diving board.
   gravel: [
     heel(0.4),
-    { type: 'lowpass', f: [300, 650], q: fixed(0.5), tau: [0.012, 0.025], gain: 0.4 * LOUD * 0.5, spread: 12, attack: fixed(0.002) },
+    { type: 'lowpass', f: [300, 650], q: fixed(0.5), tau: [0.012, 0.025], gain: 0.2 * LOUD * 0.5, spread: 12, attack: fixed(0.002) },
     { type: 'bandpass', grf: true, n: [3, 5], f: [600, 1600], q: fixed(0.4), tau: [0.08, 0.16], gain: 0.12, spread: 12, attack: [0.02, 0.04] }, // the pile shifting under the weight as it rolls forward
-    { grf: true, n: [26, 47], f: [500, 3800], q: [0.8, 1.8], tau: [0.008, 0.03], gain: 0.2, spread: 16, taper: 0.6 },
+    { grf: true, n: [26, 47], f: [500, 5500], q: [0.8, 1.8], tau: [0.008, 0.03], gain: 0.2, spread: 16, taper: 0.6 },
   ],
   // bare foot on rock crusted with barnacles (no recording of this exists to measure: a hard rock footfall, the crush of shell underfoot (crushed shell, mussels:
   // energy 500 Hz to 2 kHz, a sharp edge) and the crackle of barnacles themselves: dense ticks a few milliseconds long, 1.5 to 6 kHz)
@@ -168,6 +170,8 @@ const GROUNDS: Record<Surface, Layer[]> = {
     { kind: 'thud', f: [70, 130], tau: fixed(0.025), gain: 0.04, spread: 8 },
     { type: 'bandpass', f: [500, 1500], q: fixed(0.5), tau: [0.02, 0.04], gain: 0.28, spread: 10 },
     { type: 'bandpass', grf: true, n: [2, 3], f: [1200, 3200], q: fixed(0.5), tau: [0.08, 0.16], gain: 0.1, spread: 10, attack: [0.02, 0.05] }, // the slide of the foot on slime, while the weight is on it
+    { grf: true, n: [12, 24], f: [900, 4500], q: [0.8, 1.6], tau: [0.005, 0.015], gain: 0.12, spread: 14 }, // a thin layer of grit under the weed
+    { grf: true, n: [2, 3], f: [600, 1600], q: fixed(0.5), tau: [0.05, 0.1], gain: 0.1, spread: 10 }, // the film of water squeezed out
     { grf: true, p: 0.7, n: [1, 4], f: [900, 3200], q: [2, 4], tau: [0.004, 0.009], gain: 0.2, spread: 14 }, // a bladder pops
     { kind: 'bubble', p: 0.6, n: [1, 2], dt: [0.03, 0.18], f: [350, 1400], tau: [0.012, 0.025], gain: 0.06, spread: 10 },
   ],
@@ -180,7 +184,7 @@ const GROUNDS: Record<Surface, Layer[]> = {
  * ear decides (design/steps.md). Marble and wet were measured from bare feet and are left alone.
  */
 const SHOD_SOURCE: ReadonlySet<Surface> = new Set<Surface>(['gravel', 'barnacle', 'kelp', 'snow', 'rubble']);
-export const BAREFOOT = { minAttack: 0, tauLonger: 1.3, dullAbove: 2500, dull: 0.8, clickQuieter: 0.7 } as const;
+export const BAREFOOT = { minAttack: 0, tauLonger: 1.3, dullAbove: 2500, dull: 0.9, clickQuieter: 0.7 } as const;
 
 /** The one footfall builder: every ground, every walker. */
 function build(layers: Layer[], r: Rng, walker: Walker, soften: boolean, hard: boolean): Hit[] {
@@ -221,7 +225,7 @@ function build(layers: Layer[], r: Rng, walker: Walker, soften: boolean, hard: b
 
 /** `side` is -1 for the left foot and 1 for the right: the two are never quite alike (the pitch of the body of the step differs by a few per cent, and one lands a little harder). */
 export function stepPlan(surface: Surface, r: Rng = Math.random, side: -1 | 1 = 1, walker: Walker = AVERAGE_WALKER): Hit[] {
-  const hits = build(GROUNDS[surface], r, walker, SHOD_SOURCE.has(surface), surface === 'marble' || surface === 'wet');
+  const hits = build(GROUNDS[surface], r, walker, SHOD_SOURCE.has(surface), surface === 'marble' || surface === 'wet' || surface === 'tile');
   for (const h of hits) { if (h.type === 'lowpass' || h.kind === 'thud') h.f *= 1 + 0.07 * side; h.gain *= side > 0 ? 1.06 : 0.94; }
   return hits;
 }

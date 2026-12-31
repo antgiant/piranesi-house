@@ -314,3 +314,8 @@ garbled the species and missed file 4, a second pass on the intro and the end wi
 ## Step 16: song by the hour (the list, item 2)
 
 - `season.songLevel` (set in `light.ts` from the sun's phase; 0 out of song season): dawn 2.2, dusk 1.6, day 0.7, night 0.15 (`SONG_BY_PHASE` in `seasons.ts`). The engine multiplies the `song` weight of the mix by it (blackbird and sparrow both have a `song` kind), so song is the bulk of a dawn or dusk call and a minor part of the day's. Alarm and the other kinds are unchanged. The numbers are my choice (real song does peak at dawn, with a smaller evening peak); the book has no dawn chorus, so this only reshapes the few places the little birds already sing (the rain-sheltering halls and the foraging halls). Change `SONG_BY_PHASE` to taste.
+
+## Step 17: sparrow accepted; gull groups closed
+
+- **Sparrow (owner, after the review page):** the chatter and chur are "not great, but mixed in with other calls they are good enough"; "I can live with your sparrow calls". Accepted as built. The begging call stays unused (the generic chick slot is off).
+- **Gull groups A to D (the owner's recordings, by measurement):** A (cluster 3) is the `kek`, B, C and D (clusters 0, 1, 2) are the `yow`. Two kinds, as the owner's earlier "they are all basically the same call differentiated by duration" fits. Left as is; the names are only labels in the code.

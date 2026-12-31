@@ -112,14 +112,19 @@ function impact(o: { click: number; clickTau?: Range; clickHigh?: boolean; click
   return l;
 }
 
+/** Put a group of layers `d` seconds later than the layers in `first` (which stay at the start of the step). */
+function later(layers: Layer[], d: number, first: Layer[]): Layer[] {
+  return [...first, ...layers.map((l) => ({ ...l, dt: [(l.dt?.[0] ?? 0) + d, (l.dt?.[1] ?? 0) + d] as Range }))];
+}
+
 /** The heel strike on loose or wet ground: one brief tick, a few milliseconds (measured onsets on sand, grass, gravel and shell are 0 to 5 ms), under the bed of grains the foot then makes. */
 const heel = (gain: number, f: Range = [700, 3500]): Layer => ({ type: 'bandpass', f, q: fixed(0.4), tau: [0.003, 0.006], gain, step: true });
 const SNOW = LOUD * 0.27;
 /** Every ground: what its footfall is made of (measured from recordings where one exists, see design/steps.md). */
 const GROUNDS: Record<Surface, Layer[]> = {
   // bare foot on tile, calibrated on a bare-foot recording the owner judged "really captures the slap of a foot on tile" (onset 4 ms, -20 dB in 8 ms, 2 to 16 kHz 6 to 12 dB above 1 kHz): a bright slap, hardly any body
-  tile: [
-    ...impact({ click: 3.4, clickTau: [0.001, 0.0014], clickHigh: true, clickHz: [3600, 5000], body: 0.14, bodyHz: [150, 300], bodyTau: [0.003, 0.005], thud: 0, slap: 0.22, slapHz: [3000, 5500], slapTau: 0.0016, roll: 0 }),
+  tile: later([
+    ...impact({ click: 3.4, clickTau: [0.001, 0.0014], clickHigh: true, clickHz: [3600, 5000], body: 0.45, bodyHz: [120, 260], bodyTau: [0.003, 0.006], thud: 0, slap: 0.22, slapHz: [3000, 5500], slapTau: 0.0016, roll: 0 }),
     // the room's ring, from the owner's tile clip: in the tail (50 to 250 ms) the energy is below 300 Hz and in one broad band 2 to 6 kHz, with the middle (300 to 1500 Hz) 9 to 12 dB lower
     // the foot lands in a very fast double or triple slap (measured on the owner's clip: a second hit 4 to 9 ms after the first, 14 to 18 dB down, often a third near 15 ms)
     { type: 'bandpass', dt: [0.004, 0.008], p: 0.9, f: [3500, 9000], q: fixed(0.9), tau: [0.001, 0.0014], gain: 0.45, step: true },
@@ -131,7 +136,11 @@ const GROUNDS: Record<Surface, Layer[]> = {
     { type: 'bandpass', f: [3900, 4050], q: fixed(8), tau: [0.05, 0.07], gain: 0.45, step: true, attack: fixed(0.002) },
     { type: 'bandpass', f: [2300, 5200], q: fixed(1.2), tau: [0.03, 0.04], gain: 0.14, step: true, attack: fixed(0.002) },
     { type: 'lowpass', f: [150, 220], q: fixed(0.7), tau: [0.05, 0.07], gain: 0.03, step: true, attack: fixed(0.003) },
-  ],
+  ], 0.03, [
+    // the heel lands first: a soft low thump (measured: low energy about 30 dB under the big slap in the 50 ms before it), then the foot comes down flat 30 ms later and the toes slap after
+    { type: 'lowpass', f: [80, 170], q: fixed(0.5), tau: [0.012, 0.02], gain: 0.34, attack: fixed(0.004), step: true },
+  ]),
+
   // dry stone: no give, so a sharp click, a low body and a quick slap; the room does the rest
   marble: impact({ click: 0.8, clickHz: [3000, 8000], body: 0.5, bodyHz: [350, 600], bodyTau: [0.02, 0.032], thud: 0.025, slap: 0.12, slapHz: [900, 2300], slapTau: 0.005, roll: 0.03 }),
   // a film of water: the click is smothered, the slap dull, the body the same; and the foot leaves a small wet sound and a bubble or two

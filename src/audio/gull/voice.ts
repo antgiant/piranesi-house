@@ -40,7 +40,7 @@ export function chooseKind(lib: GullLibrary, mix: Record<string, number>, rnd: (
 }
 
 /** Plan one call of a kind: its notes, when each starts (seconds from the call's start), and how far each is moved in pitch and level. */
-export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number, bout?: [number, number], longKind: string | readonly string[] = 'long', arousal?: number, afterEnd: readonly string[] = []): CallPlan | undefined {
+export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number, bout?: [number, number], longKind: string | readonly string[] = 'long', arousal?: number, afterEnd: readonly string[] = [], varied = false): CallPlan | undefined {
   // kinds whose notes are played in order (opening, middle, ending) with their real gaps in order; and kinds whose gaps are the silence after a note ends (not the time between starts)
   const ordered = typeof longKind === 'string' ? kind === longKind : longKind.includes(kind);
   const voices = lib.voices.filter((v) => v.kind === kind);
@@ -68,8 +68,11 @@ export function planCall(lib: GullLibrary, kind: CallKind, rnd: () => number, bo
   for (let i = 0; i < count; i++) {
     const want = ordered ? (i < 2 ? 0 : i >= count - 2 ? 2 : 1) : 3;
     const cands = pool.filter((n) => n.cls === want);
-    const from = cands.length ? cands : pool;
-    const note = prev ? weighted(from, (n) => (Math.exp(-dist(prev as LibNote, n) * 1.6) + 0.02) * near(n), rnd) : arousal === undefined ? from[Math.floor(rnd() * from.length)] as LibNote : weighted(from, near, rnd);
+    const from0 = cands.length ? cands : pool;
+    // a bird with few notes would repeat the nearest one (itself) for ever, an identical clap again and again: `varied` never reuses one of the last three, and follows the last note's character less closely
+    const fresh = varied ? from0.filter((n) => !plan.slice(-3).some((p) => p.note === n)) : from0;
+    const from = fresh.length >= 3 ? fresh : from0;
+    const note = prev ? weighted(from, (n) => (Math.exp(-dist(prev as LibNote, n) * (varied ? 0.7 : 1.6)) + (varied ? 0.08 : 0.02)) * near(n), rnd) : arousal === undefined ? from[Math.floor(rnd() * from.length)] as LibNote : weighted(from, near, rnd);
     pitch = 0.8 * pitch + 0.018 * gauss(rnd);
     level = 0.7 * level + 1.2 * gauss(rnd);
     plan.push({ note, at, pitch: Math.exp(pitch), gain: 10 ** (level / 20) });
@@ -94,7 +97,7 @@ export class GullVoice {
   private warmTimer: ReturnType<typeof setTimeout> | undefined;
   private seedN = 1;
   /** `mix` gives the kinds' weights for a situation; `synth` rebuilds a note (the gull's by default). */
-  constructor(readonly lib: GullLibrary, private ctx: BaseAudioContext, private synth: NoteSynth = gullSynth, private highpass = 450, private opts: { ordered?: readonly string[]; afterEnd?: readonly string[]; bout?: Record<string, [number, number]> } = {}) { this.warmQueue = [...lib.notes]; }
+  constructor(readonly lib: GullLibrary, private ctx: BaseAudioContext, private synth: NoteSynth = gullSynth, private highpass = 450, private opts: { ordered?: readonly string[]; afterEnd?: readonly string[]; bout?: Record<string, [number, number]>; varied?: boolean } = {}) { this.warmQueue = [...lib.notes]; }
 
   /** Rebuild every note a little at a time while the page is idle, so a call never has to wait for its notes. */
   warmUp(): void {
@@ -150,7 +153,7 @@ export class GullVoice {
   /** Plan and play one call of a mix of kinds. Returns its length in seconds (0 if nothing could be made). */
   call(mix: Record<string, number>, t: number, loud: number, out: AudioNode, rnd: () => number, doppler?: ((t: number) => number) | null, kind?: CallKind, arousal?: number): number {
     const k = kind ?? chooseKind(this.lib, mix, rnd);
-    const plan = k && planCall(this.lib, k, rnd, this.opts.bout?.[k], this.opts.ordered ?? 'long', arousal, this.opts.afterEnd);
+    const plan = k && planCall(this.lib, k, rnd, this.opts.bout?.[k], this.opts.ordered ?? 'long', arousal, this.opts.afterEnd, this.opts.varied);
     return plan ? this.play(plan, t, loud, out, doppler) : 0;
   }
 }

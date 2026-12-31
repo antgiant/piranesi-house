@@ -76,7 +76,8 @@ def main(root, out):
     body = hdr + struct.pack('<H', len(notes))
     looks = []
     for vid, e, q, d in notes:
-        b = pack(q, e['modes'], e['padf']); body += struct.pack('<BBBHHbBH', vid, 3, 0, max(d, 1), 0, 0, 8, len(b)) + b; looks.append(e['look'])
+        b = pack(q, e['modes'], e['padf']); f0 = int(max(e['modes'], key=lambda m: m[1])[0]) if e['modes'] else 1500      # the planner follows pitch (its log: never 0)
+        body += struct.pack('<BBBHHbBH', vid, 3, 0, max(d, 1), f0, 0, 8, len(b)) + b; looks.append(e['look'])
     gz = gzip.compress(body, 9); open(out, 'wb').write(gz)
     print('claps: %d voices, %d claps (%.0f ms median), %d B gzipped (%d B a clap), look median %.2f' % (len(voices), len(notes), 1000 * np.median([e['dur'] for _, e, _, _ in notes]), len(gz), len(gz) / max(1, len(notes)), np.median(looks)))
     json.dump({str(v[1]): v[3] for v in voices}, open(out + '.credits.json', 'w'))

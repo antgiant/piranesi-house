@@ -137,23 +137,23 @@ function tileFoot(r: Rng): Layer[] {
   const lead = Math.min(0.115, Math.max(0.04, 0.072 + 0.022 * gauss(r)));
   const A = Math.pow(10, (-18 * ang + 4) / 20); // the slap's level
   const toes = 1 + Math.round(7 * Math.pow(ang, 1.7) * (0.6 + 0.8 * r()));
-  const rise = 0.0004 + 0.0042 * ang;
-  const impactLayers = impact({ click: 2.7 * A, clickTau: [0.001, 0.0014], clickHigh: true, clickHz: [3000, 4200], body: 0.45 * A, bodyHz: [120, 260], bodyTau: [0.003, 0.006], thud: 0, slap: 0.22 * A, slapHz: [3000, 5500], slapTau: 0.0016, roll: 0 });
+  const rise = 0.0002 + 0.0011 * ang; // measured on the unsmoothed spike: rise 0.2 to 1.3 ms (median 0.57), then 10 dB down in 0.26 ms and 20 dB in 0.9 ms
+  const impactLayers = impact({ click: 2.7 * A, clickTau: [0.0005, 0.0008], clickHigh: true, clickHz: [3000, 4200], body: 0.45 * A, bodyHz: [120, 260], bodyTau: [0.003, 0.006], thud: 0, slap: 0.22 * A, slapHz: [3000, 5500], slapTau: 0.0009, roll: 0 });
   impactLayers[0]!.attack = [rise, rise + 0.0008];
   const ring = Math.pow(10, (5 - 9 * ang) / 20); // an angled landing leaves relatively more tail behind a quieter slap
   const layers: Layer[] = [
     ...impactLayers,
     // the toes, close behind the slap: more of them, later and softer the more the foot was angled
-    { type: 'bandpass', dt: [0.003, 0.009 + 0.022 * ang], n: [toes, toes], crowd: 1.6, f: [2500, 7000], q: fixed(0.9), tau: [0.001, 0.0016], gain: 0.3 * Math.pow(10, -7 * ang / 20), taper: 0.5, spread: 8, step: true },
+    { type: 'bandpass', dt: [0.003, 0.009 + 0.022 * ang], n: [toes, toes], crowd: 1.6, f: [2500, 7000], q: fixed(0.9), tau: [0.0006, 0.001], gain: 0.19 * Math.pow(10, -7 * ang / 20), taper: 0.5, spread: 8, step: true },
     // the body of the slap (measured: 7 to 11 dB more energy from 350 to 2500 Hz in the first 6 ms than a bare click has): a very short mid burst, so the slap is full and not a tick
-    { type: 'bandpass', f: [500, 2200], q: fixed(0.5), tau: [0.001, 0.0014], gain: 2.0 * A, step: true },
+    { type: 'bandpass', f: [500, 2200], q: fixed(0.5), tau: [0.0006, 0.0009], gain: 2.0 * A, step: true },
     // and the bright air that stays after it (measured: above 6 kHz the tail is 7 to 14 dB stronger from 6 to 300 ms than a bare click's): skin on tile, slowly fading
-    { type: 'highpass', f: [6000, 8500], q: fixed(0.7), tau: [0.05, 0.075], gain: 0.16 * ring * Math.pow(A, 0.6), step: true, attack: fixed(0.002) },
+    { type: 'highpass', f: [6000, 8500], q: fixed(0.7), tau: [0.05, 0.075], gain: 0.14 * ring * Math.pow(A, 0.6), step: true, attack: fixed(0.002) },
     // the room's ring: narrow lines near 2.45 kHz and 3.65 to 4 kHz, and a faint hum under 300 Hz
-    { type: 'bandpass', f: [2400, 2520], q: fixed(8), tau: [0.06, 0.08], gain: 0.26 * ring * A, step: true, attack: fixed(0.002) },
-    { type: 'bandpass', f: [3600, 3750], q: fixed(8), tau: [0.06, 0.08], gain: 0.26 * ring * A, step: true, attack: fixed(0.002) },
-    { type: 'bandpass', f: [3900, 4050], q: fixed(8), tau: [0.05, 0.07], gain: 0.2 * ring * A, step: true, attack: fixed(0.002) },
-    { type: 'bandpass', f: [2300, 5200], q: fixed(1.2), tau: [0.03, 0.04], gain: 0.07 * ring * A, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [2400, 2520], q: fixed(8), tau: [0.06, 0.08], gain: 0.15 * ring * A, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [3600, 3750], q: fixed(8), tau: [0.06, 0.08], gain: 0.15 * ring * A, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [3900, 4050], q: fixed(8), tau: [0.05, 0.07], gain: 0.12 * ring * A, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [2300, 5200], q: fixed(1.2), tau: [0.03, 0.04], gain: 0.04 * ring * A, step: true, attack: fixed(0.002) },
     { type: 'lowpass', f: [150, 260], q: fixed(0.7), tau: [0.05, 0.07], gain: 0.11 * ring, step: true, attack: fixed(0.003) },
     // the warm body the slap settles into (measured: below 1 kHz the tail is 8 to 14 dB stronger, against the slap, than a bright ring alone gives)
     { type: 'bandpass', f: [400, 950], q: fixed(0.6), tau: [0.035, 0.05], gain: 0.11 * ring * Math.pow(A, 0.5), step: true, attack: fixed(0.002) },

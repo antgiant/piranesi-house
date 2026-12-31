@@ -14,7 +14,7 @@ describe('a bare footstep', () => {
         expect(h.dt).toBeGreaterThanOrEqual(0); expect(h.dt).toBeLessThan(0.55);
         expect(h.gain).toBeGreaterThan(0); expect(h.gain).toBeLessThan(3.5);
         expect(h.f).toBeGreaterThan(60); expect(h.f).toBeLessThan(10000);
-        expect(h.tau).toBeGreaterThan(0.001); expect(h.tau).toBeLessThan(0.3);
+        expect(h.tau).toBeGreaterThan(0.0004); expect(h.tau).toBeLessThan(0.3);
       }
     }
   });

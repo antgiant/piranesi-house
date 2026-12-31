@@ -49,8 +49,15 @@ const wobble = (r: Rng, spreadDb: number): number => Math.pow(10, (r() - 0.5) * 
 export interface Walker {
   /** 1 is an average adult; a heavier walker is louder and lower, a lighter one the reverse. */
   weight: number;
+  /**
+   * How hard the foot lands, 0 (a gentle, flowing walk) to 1 (a firm, almost stomping step, which is how the first trial sounds were heard: "walking in place"). Biomechanics: the
+   * vertical force of a walking step peaks at about 1.0 to 1.5 times body weight (running 2 to 3), the force builds more slowly (a loading rate about a third lower than running),
+   * and soft walking is about 7.5 dB quieter in the floor than regular walking (the patents and papers listed in design/steps.md). So a gentler step is quieter, the sharp part
+   * of it is rounded off and quieter still, and one step differs more from the next. A guess to be settled by ear.
+   */
+  effort: number;
 }
-export const AVERAGE_WALKER: Walker = { weight: 1 };
+export const AVERAGE_WALKER: Walker = { weight: 1, effort: 0.5 };
 
 /** One kind of sound in a step, with ranges for the things that differ from step to step. */
 interface Layer {
@@ -155,7 +162,8 @@ export const BAREFOOT = { minAttack: 0.004, tauLonger: 1.3, dullAbove: 2500, dul
 
 /** The one footfall builder: every ground, every walker. */
 function build(layers: Layer[], r: Rng, walker: Walker, soften: boolean): Hit[] {
-  const w = wobble(r, 8) * LOUD; // one level for the whole impact, so its click, body and slap rise and fall together
+  const soft = 1 - walker.effort;
+  const w = wobble(r, 8 + 4 * soft) * LOUD; // one level for the whole impact, so its click, body and slap rise and fall together
   const heavy = Math.pow(walker.weight, 0.9), low = Math.pow(walker.weight, -0.2);
   const hits: Hit[] = [];
   for (const l of layers) {
@@ -172,6 +180,8 @@ function build(layers: Layer[], r: Rng, walker: Walker, soften: boolean): Hit[] 
       };
       if (l.kind !== 'thud' && l.kind !== 'bubble') { if (l.q) h.q = between(r, l.q); if (l.type) h.type = l.type; }
       if (l.attack) h.attack = between(r, l.attack);
+      h.gain *= Math.pow(10, -8 * soft / 20); // a gentler step is quieter all through
+      if (dt < 0.04 && h.tau < 0.03) { h.gain *= Math.pow(10, -4 * soft / 20); if (h.kind === 'noise') h.attack = Math.max(h.attack ?? 0, 0.012 * soft); } // and its sharp start is rounded off
       if (soften) {
         const click = h.tau < 0.004;
         if (h.kind === 'noise') { h.attack = Math.max(h.attack ?? 0, BAREFOOT.minAttack); if (h.f > BAREFOOT.dullAbove) h.f *= BAREFOOT.dull; }

@@ -47,10 +47,20 @@ describe('a bare footstep', () => {
   });
   it('is heavier for a heavy walker: louder and lower, on any ground', () => {
     for (const sf of SURFACES) {
-      const light = stepPlan(sf, seeded(9), 1, { weight: 0.7 }), heavy = stepPlan(sf, seeded(9), 1, { weight: 1.4 });
+      const light = stepPlan(sf, seeded(9), 1, { weight: 0.7, effort: 0.5 }), heavy = stepPlan(sf, seeded(9), 1, { weight: 1.4, effort: 0.5 });
       const sum = (p: typeof light): number => p.reduce((x, h) => x + h.gain, 0);
       expect(sum(heavy)).toBeGreaterThan(sum(light));
       expect(Math.min(...heavy.map((h) => h.f))).toBeLessThan(Math.min(...light.map((h) => h.f)));
+    }
+  });
+  it('is gentler and quieter when the walker lands softly, and firmer when stomping', () => {
+    for (const sf of SURFACES) {
+      let gentle = 0, firm = 0;
+      for (let i = 0; i < 40; i++) {
+        const sum = (e: number): number => stepPlan(sf, seeded(i + 1), 1, { weight: 1, effort: e }).reduce((x, h) => x + h.gain, 0);
+        gentle += sum(0.1); firm += sum(1);
+      }
+      expect(gentle).toBeLessThan(firm * 0.7);
     }
   });
   it('has a recipe for every ground and none has a pitched tone on gravel', () => {

@@ -8,10 +8,10 @@ import { decodeClaps, synthClaps } from '../src/audio/gull/claps';
 const lib = parseLibrary(new Uint8Array(gunzipSync(readFileSync('public/albatross.bin.gz'))), ['clap'], (b) => decodeClaps(b));
 
 describe('the albatross bill clapping', () => {
-  it('has claps from several birds, each a few to a hundred milliseconds', () => {
+  it('has claps from several birds, each a few to a couple of hundred milliseconds', () => {
     expect(lib.voices.length).toBeGreaterThanOrEqual(3);
     expect(lib.notes.length).toBeGreaterThanOrEqual(60);
-    for (const n of lib.notes) { expect(n.dur).toBeGreaterThan(0.004); expect(n.dur).toBeLessThan(0.2); }
+    for (const n of lib.notes) { expect(n.dur).toBeGreaterThan(0.004); expect(n.dur).toBeLessThan(0.3); }
   });
   it('rebuilds a clap as finite, audible, unclipped sound that dies away', () => {
     for (const n of lib.notes.filter((_, i) => i % 5 === 0)) {

@@ -1,6 +1,6 @@
 """A bill clap, measured and rebuilt (nothing of the recording is kept).
 
-A clap is a very short broadband click or a burst of a few of them. We keep, for each of NB log-spaced bands (600 Hz to 16 kHz), the
+A clap is a very short broadband click or a burst of a few of them. We keep, for each of NB log-spaced bands (60 Hz to 16 kHz: the hollow body of the clap is below 1 kHz), the
 rms level every 2 ms (the room's own noise subtracted, quantised in 3 dB steps), and rebuild it as band-passed noise with that
 level. The gaps between claps in a train are kept separately, as the rhythm.
 
@@ -12,15 +12,17 @@ from scipy.io import wavfile
 from scipy.signal import lfilter
 
 SR = 44100
-NB = 20
-F_LO, F_HI = 600.0, 16000.0
+NB = 28
+F_LO, F_HI = 60.0, 16000.0
 EDGES = F_LO * (F_HI / F_LO) ** (np.arange(NB + 1) / NB)
 CENTRES = np.sqrt(EDGES[:-1] * EDGES[1:])
-Q = 6.0
+Q = 5.0
 HOP = 88                     # 2 ms
 STEP_DB = 3.0
 DB0 = -100.0                 # level code 1 is DB0 + STEP_DB; 0 is silence
 PAD = 0.012
+BODY = np.where((CENTRES > 1500) & (CENTRES < 8000))[0]        # the click's body
+LOW = np.where((CENTRES > 100) & (CENTRES < 1200))[0]           # the hollow thump
 
 
 def biquad(fc, q=Q, sr=SR):
@@ -76,12 +78,13 @@ def synth(Edb, seed=1, sr=SR):
     return out
 
 
-def events(x, sr=SR, bridge=0.06, min_dur=0.005, max_dur=0.5):
+def events(x, sr=SR, bridge=0.06, min_dur=0.005, max_dur=0.35):
     E = band_rms(x, sr); nf = E.shape[1]
     floor = np.percentile(E, 25, axis=1)[:, None] + 1e-9                          # the room, per band
     S = np.sqrt(np.maximum(E ** 2 - (1.7 * floor) ** 2, 0))                     # the room subtracted
-    br = to_db(np.sqrt((S[6:15] ** 2).sum(0)))                                  # 2-8 kHz, the clap's body
-    rb = to_db(np.sqrt((E[6:15] ** 2).sum(0)))
+    br = to_db(np.sqrt((S[BODY] ** 2).sum(0)))                                  # 1.5-8 kHz, the clap's body
+    rb = to_db(np.sqrt((E[BODY] ** 2).sum(0)))
+    lw = to_db(np.sqrt((S[LOW] ** 2).sum(0))); lbase = np.percentile(to_db(np.sqrt((E[LOW] ** 2).sum(0))), 25)
     base = np.percentile(rb, 25)
     act = (rb > base + 14) & (br > base + 8)
     ev, i = [], 0
@@ -92,7 +95,10 @@ def events(x, sr=SR, bridge=0.06, min_dur=0.005, max_dur=0.5):
         while j < nf and j - last <= gap:
             if act[j]: last = j
             j += 1
-        ev.append((i, last + 1)); i = last + 1
+        # the hollow thump rings on after the click's high frequencies have died: follow it while it stays well over its floor (up to 120 ms)
+        e = last + 1
+        while e < nf and e - last < int(0.12 * sr / HOP) and lw[e] > lbase + 9 and not act[e]: e += 1
+        ev.append((i, e)); i = e
     out = []
     for a, b in ev:
         d = (b - a) * HOP / sr

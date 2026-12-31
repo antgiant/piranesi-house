@@ -88,7 +88,7 @@ const VOICES: Partial<Record<Species, VoiceConf>> = {
   // the barn owl (the book's "pale owl"): its screech, the rook's fine model; rare, at night
   owl: { gain: 1.6, file: 'owl.bin.gz', kinds: ['screech'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2, rounds: 12 }), highpass: 300, opts: { bout: { screech: [1, 1] } }, mix: () => OWL_MIX },
   // the albatross pair's bill clapping (the vocal greeting would not carry in the House: the owner dropped it): clap trains from Laysan and northern royal albatross recordings, the rhythm of the real trains
-  albatross: { gain: 5, file: 'albatross.bin.gz', kinds: ['clap'], decode: (b) => decodeClaps(b), synth: (n) => synthClaps(n.recipe as never, { seed: 2 }), highpass: 300, opts: ALBATROSS_OPTS, mix: () => ALBATROSS_MIX },
+  albatross: { gain: 7, file: 'albatross.bin.gz', kinds: ['clap'], decode: (b) => decodeClaps(b), synth: (n) => synthClaps(n.recipe as never, { seed: 2 }), highpass: 50, opts: ALBATROSS_OPTS, mix: () => ALBATROSS_MIX },
   rook: { gain: 1, file: 'rook.bin.gz', kinds: ['caw'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2 }), highpass: 120, mix: () => ROOK_MIX },
 };
 /** Which of the gull's situations (how often each call kind is used) a bird scene is. */

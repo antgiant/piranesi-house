@@ -10,9 +10,9 @@ import clap_model as M
 
 # recording -> (minimum snr in dB, how many claps at most). Laysan (209430, 730152) and the northern royal (923743), whose bill is a great albatross's.
 SOURCES = {'923743': (28, 70), '209430': (24, 30), '730152': (26, 20), '926277': (30, 25)}
-MIN_LOOK = 0.70
-DUR = (0.006, 0.14)
-MIN_BREADTH = 0.6                      # a clap is broadband: most bands are within 30 dB of its loudest; a call or a tern's cry is not
+MIN_LOOK = 0.55
+DUR = (0.006, 0.25)
+MIN_BREADTH = 0.5                      # a clap is broadband: most bands are within 30 dB of its loudest; a call or a tern's cry is not
 
 
 def vi(n):

@@ -1,10 +1,10 @@
 // @ts-nocheck -- numeric kernel (the repo's noUncheckedIndexedAccess would need a ! on every array read)
-// The albatross's bill clap: a band-envelope noise model (scripts/birds/clap_model.py). A clap is the level of each of 20 log-spaced bands
-// (600 Hz to 16 kHz) every 2 ms, with the room's noise taken out; it is rebuilt as band-passed noise at those levels. Only the measured
+// The albatross's bill clap: a band-envelope noise model (scripts/birds/clap_model.py). A clap is the level of each of 28 log-spaced bands
+// (60 Hz to 16 kHz) every 2 ms, with the room's noise taken out; it is rebuilt as band-passed noise at those levels. Only the measured
 // levels are stored, nothing of the recording.
 import { mulberry32 } from './dsp';
 
-const SR = 44100, NB = 20, HOP = 88, STEP_DB = 3, DB0 = -100, Q = 6, F_LO = 600, F_HI = 16000;
+const SR = 44100, NB = 28, HOP = 88, STEP_DB = 3, DB0 = -100, Q = 5, F_LO = 60, F_HI = 16000;
 const CENTRES: number[] = Array.from({ length: NB }, (_, k) => Math.sqrt(F_LO * (F_HI / F_LO) ** (k / NB) * F_LO * (F_HI / F_LO) ** ((k + 1) / NB)));
 
 export interface ClapNote { nf: number; q: Uint8Array }

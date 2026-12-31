@@ -99,3 +99,11 @@ Freesound, fetched politely: a studio series by SpliceSound (CC0): wood and tile
 ## Round 2 reverted (owner's verdict)
 
 The round-2 recipes were tuned to envelope tails only and not listened to, and all three got worse: the tile ring rang at the wrong frequencies, the gravel lost its walking sound (the grains, widened to low Q, became plain noise bursts, and what was left was a thump), the kelp swells sounded like a shaken fence or heavy objects in another room. `steps.ts` is back to the version of 652ff71. Stone floors still use the `tile` ground (without the ring layers). Lesson: matching a level-against-time curve is not enough; match the spectrum of each part (heel, tail, grains) too, and look at one sound at a time before pushing. The "shallows" wading clip is muffled and distorted at the source, so it is no reference.
+
+## Foot model for tile (from the owner's bare-foot clip, 18 steps)
+
+A step is thump (heel), a big slap (the front of the foot coming down), then a quick spray of small toe slaps. Measured spreads, and what ties them together:
+- Slap level varies 15 dB (p10 -20, p90 -5; sd 7). The landing "flatness" ties together slap level, rise time (0.6 to 4.5 ms; r -0.84 with level), number of toe hits (1 to 9; r -0.49) and their spread (8 to 31 ms; r -0.45). A dead-flat landing: loud, sharp, 1 to 2 toe hits close behind. An angled one: quieter, rounder, up to nine soft toe hits.
+- The heel is independent: it sounds 50 to 105 ms before the slap (median 72, sd 22; the loading response of gait is about 10% of a 1.1 s stride) and its level against the slap varies by 9 dB with no link to flatness.
+- `tileFoot(r)` in `steps.ts` draws `flat`, `lead` and the heel level per step and builds the layers from them. Grounds may now be a function of the random draw. Reusable for marble and wet floors.
+- Result on 46 rendered steps: slap sd 5.8 dB (7), rise 1.1 to 3.4 ms at p10 to p90 (0.6 to 4.5), heel 71 ms before (71), heel spread sd 24 ms (22).

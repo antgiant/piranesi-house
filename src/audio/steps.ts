@@ -120,28 +120,49 @@ function later(layers: Layer[], d: number, first: Layer[]): Layer[] {
 /** The heel strike on loose or wet ground: one brief tick, a few milliseconds (measured onsets on sand, grass, gravel and shell are 0 to 5 ms), under the bed of grains the foot then makes. */
 const heel = (gain: number, f: Range = [700, 3500]): Layer => ({ type: 'bandpass', f, q: fixed(0.4), tau: [0.003, 0.006], gain, step: true });
 const SNOW = LOUD * 0.27;
+/** A rough normal draw from three uniforms: mean 0, standard deviation about 1. */
+const gauss = (r: Rng): number => (r() + r() + r() - 1.5) * 2;
+
+/**
+ * A bare foot on tile, driven by a small foot model. Measured on the owner's bare-foot tile clip (18 steps, see design/steps.md): the strength of the slap varies by 15 dB from
+ * step to step (a dead flat landing is loud, sharp (rise 0.6 ms) and has one or two toe hits close behind it; an angled one is quiet, slower (rise up to 4.5 ms) and has up to nine
+ * soft toe hits spread over 30 ms), and these all move together (the slap level against the rise -0.84, against the number of toe hits -0.49). The heel is separate: it lands
+ * 50 to 105 ms before the foot comes down (sd 22 ms) and its level against the slap varies by 9 dB with no link to how flat the foot lands. So each step draws:
+ *   flat  - how flat the foot lands, 0 (angled, a rolling slap) to 1 (dead on); most steps are partly angled (median about 0.3)
+ *   lead  - seconds the heel sounds before the slap
+ *   heel  - the heel strike's own level (dB, random and independent)
+ */
+function tileFoot(r: Rng): Layer[] {
+  const flat = Math.pow(r(), 1.5), ang = 1 - flat;
+  const lead = Math.min(0.115, Math.max(0.04, 0.072 + 0.022 * gauss(r)));
+  const A = Math.pow(10, (-18 * ang + 4) / 20); // the slap's level
+  const toes = 1 + Math.round(7 * Math.pow(ang, 1.7) * (0.6 + 0.8 * r()));
+  const rise = 0.0004 + 0.0042 * ang;
+  const impactLayers = impact({ click: 2.7 * A, clickTau: [0.001, 0.0014], clickHigh: true, clickHz: [3000, 4200], body: 0.45 * A, bodyHz: [120, 260], bodyTau: [0.003, 0.006], thud: 0, slap: 0.22 * A, slapHz: [3000, 5500], slapTau: 0.0016, roll: 0 });
+  impactLayers[0]!.attack = [rise, rise + 0.0008];
+  const ring = Math.pow(10, (5 - 9 * ang) / 20); // an angled landing leaves relatively more tail behind a quieter slap
+  const layers: Layer[] = [
+    ...impactLayers,
+    // the toes, close behind the slap: more of them, later and softer the more the foot was angled
+    { type: 'bandpass', dt: [0.003, 0.009 + 0.022 * ang], n: [toes, toes], crowd: 1.6, f: [2500, 7000], q: fixed(0.9), tau: [0.001, 0.0016], gain: 0.3 * Math.pow(10, -7 * ang / 20), taper: 0.5, spread: 8, step: true },
+    // the room's ring: narrow lines near 2.45 kHz and 3.65 to 4 kHz, and a faint hum under 300 Hz
+    { type: 'bandpass', f: [2400, 2520], q: fixed(8), tau: [0.06, 0.08], gain: 0.55 * ring * A, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [3600, 3750], q: fixed(8), tau: [0.06, 0.08], gain: 0.55 * ring * A, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [3900, 4050], q: fixed(8), tau: [0.05, 0.07], gain: 0.45 * ring * A, step: true, attack: fixed(0.002) },
+    { type: 'bandpass', f: [2300, 5200], q: fixed(1.2), tau: [0.03, 0.04], gain: 0.14 * ring * A, step: true, attack: fixed(0.002) },
+    { type: 'lowpass', f: [150, 220], q: fixed(0.7), tau: [0.05, 0.07], gain: 0.03 * ring, step: true, attack: fixed(0.003) },
+  ];
+  const d = lead + 0.011; // the heel's low note (7 ms rise, 12 to 20 ms fall) peaks about 26 ms after it starts
+  const out: Layer[] = layers.map((l) => ({ ...l, dt: [(l.dt?.[0] ?? 0) + d, (l.dt?.[1] ?? 0) + d] as Range }));
+  // the heel: a soft low thump and a little low-mid knock, its own level (about 6 dB either way) whatever the foot does after
+  out.unshift({ type: 'lowpass', f: [80, 190], q: fixed(0.5), tau: [0.012, 0.02], gain: 0.21 * Math.pow(10, 6 * gauss(r) / 20), attack: fixed(0.007) });
+  return out;
+}
+
 /** Every ground: what its footfall is made of (measured from recordings where one exists, see design/steps.md). */
-const GROUNDS: Record<Surface, Layer[]> = {
+const GROUNDS: Record<Surface, Layer[] | ((r: Rng) => Layer[])> = {
   // bare foot on tile, calibrated on a bare-foot recording the owner judged "really captures the slap of a foot on tile" (onset 4 ms, -20 dB in 8 ms, 2 to 16 kHz 6 to 12 dB above 1 kHz): a bright slap, hardly any body
-  tile: later([
-    ...impact({ click: 2.7, clickTau: [0.001, 0.0014], clickHigh: true, clickHz: [3000, 4200], body: 0.45, bodyHz: [120, 260], bodyTau: [0.003, 0.006], thud: 0, slap: 0.22, slapHz: [3000, 5500], slapTau: 0.0016, roll: 0 }),
-    // the room's ring, from the owner's tile clip: in the tail (50 to 250 ms) the energy is below 300 Hz and in one broad band 2 to 6 kHz, with the middle (300 to 1500 Hz) 9 to 12 dB lower
-    // the foot lands in a very fast double or triple slap (measured on the owner's clip: a second hit 4 to 9 ms after the first, 14 to 18 dB down, often a third near 15 ms)
-    { type: 'bandpass', dt: [0.004, 0.008], p: 0.9, f: [3500, 9000], q: fixed(0.9), tau: [0.001, 0.0014], gain: 0.36, step: true },
-    { type: 'bandpass', dt: [0.009, 0.016], p: 0.5, f: [2500, 7000], q: fixed(0.9), tau: [0.001, 0.0016], gain: 0.24, step: true },
-    { type: 'bandpass', dt: [0.016, 0.026], p: 0.25, f: [2500, 6000], q: fixed(0.9), tau: [0.001, 0.0016], gain: 0.22, step: true },
-    // pitched ring: the real tail has narrow lines near 2.45 kHz and 3.65 to 3.95 kHz (and a faint hum under 300 Hz); resonant bands, not a wash
-    { type: 'bandpass', f: [2400, 2520], q: fixed(8), tau: [0.06, 0.08], gain: 0.55, step: true, attack: fixed(0.002) },
-    { type: 'bandpass', f: [3600, 3750], q: fixed(8), tau: [0.06, 0.08], gain: 0.55, step: true, attack: fixed(0.002) },
-    { type: 'bandpass', f: [3900, 4050], q: fixed(8), tau: [0.05, 0.07], gain: 0.45, step: true, attack: fixed(0.002) },
-    { type: 'bandpass', f: [2300, 5200], q: fixed(1.2), tau: [0.03, 0.04], gain: 0.14, step: true, attack: fixed(0.002) },
-    { type: 'lowpass', f: [150, 220], q: fixed(0.7), tau: [0.05, 0.07], gain: 0.03, step: true, attack: fixed(0.003) },
-  ], 0.075, [
-    // the heel lands first. Measured on the owner's clip (18 steps): a distinct low and low-mid event 85 to 125 ms before the big slap, about as strong in the low band as the slap itself, almost nothing above 1.5 kHz.
-    // That is the heel-to-foot-flat time of walking (loading response, about 10 percent of a 1.1 s stride), and it lets the heel sound before the foot comes down flat
-    { type: 'lowpass', f: [80, 190], q: fixed(0.5), tau: [0.012, 0.02], gain: 0.42, attack: fixed(0.007), step: true },
-    { type: 'bandpass', f: [350, 1100], q: fixed(0.6), tau: [0.004, 0.008], gain: 0.03, attack: fixed(0.001), step: true },
-  ]),
+  tile: tileFoot,
 
   // dry stone: no give, so a sharp click, a low body and a quick slap; the room does the rest
   marble: impact({ click: 0.8, clickHz: [3000, 8000], body: 0.5, bodyHz: [350, 600], bodyTau: [0.02, 0.032], thud: 0.025, slap: 0.12, slapHz: [900, 2300], slapTau: 0.005, roll: 0.03 }),
@@ -249,7 +270,8 @@ function build(layers: Layer[], r: Rng, walker: Walker, soften: boolean, hard: b
 
 /** `side` is -1 for the left foot and 1 for the right: the two are never quite alike (the pitch of the body of the step differs by a few per cent, and one lands a little harder). */
 export function stepPlan(surface: Surface, r: Rng = Math.random, side: -1 | 1 = 1, walker: Walker = AVERAGE_WALKER): Hit[] {
-  const hits = build(GROUNDS[surface], r, walker, SHOD_SOURCE.has(surface), surface === 'marble' || surface === 'wet' || surface === 'tile');
+  const ground = GROUNDS[surface];
+  const hits = build(typeof ground === 'function' ? ground(r) : ground, r, walker, SHOD_SOURCE.has(surface), surface === 'marble' || surface === 'wet' || surface === 'tile');
   for (const h of hits) { if (h.type === 'lowpass' || h.kind === 'thud') h.f *= 1 + 0.07 * side; h.gain *= side > 0 ? 1.06 : 0.94; }
   return hits;
 }

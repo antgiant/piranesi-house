@@ -109,7 +109,7 @@ describe('rain on water', () => {
       expect(low.rain.onWater).toBeGreaterThanOrEqual(0.7);
       lower++;
       const mid = audioFor(w, scene(here('Second Southern Hall'), t), { portals: false });
-      if (mid.surface === 'tile' && mid.falls.gain === 0) { expect(mid.rain.onWater).toBe(0); dry++; }
+      if (mid.surface === 'marble' && mid.falls.gain === 0) { expect(mid.rain.onWater).toBe(0); dry++; }
     }
     expect(flooded).toBeGreaterThan(0);
     expect(lower).toBeGreaterThan(0);

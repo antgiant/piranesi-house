@@ -118,7 +118,13 @@ const SNOW = LOUD * 0.27;
 /** Every ground: what its footfall is made of (measured from recordings where one exists, see design/steps.md). */
 const GROUNDS: Record<Surface, Layer[]> = {
   // bare foot on tile, calibrated on a bare-foot recording the owner judged "really captures the slap of a foot on tile" (onset 4 ms, -20 dB in 8 ms, 2 to 16 kHz 6 to 12 dB above 1 kHz): a bright slap, hardly any body
-  tile: impact({ click: 2.2, clickHz: [5000, 9500], body: 0.3, bodyHz: [250, 600], bodyTau: [0.008, 0.014], thud: 0.02, slap: 1.9, slapHz: [2000, 4500], slapTau: 0.004, roll: 0 }),
+  tile: [
+    ...impact({ click: 2.2, clickHz: [5000, 9500], body: 0.3, bodyHz: [250, 600], bodyTau: [0.008, 0.014], thud: 0.02, slap: 1.9, slapHz: [2000, 4500], slapTau: 0.004, roll: 0 }),
+    // the room's ring, measured on the owner's tile clip: a smooth broadband tail, about 25 dB down in 200 ms (a reverberation time near 0.45 s), the whole spectrum, a little more at the low end
+    { type: 'bandpass', f: [150, 600], q: fixed(0.4), tau: [0.075, 0.09], gain: 0.25, step: true, attack: fixed(0.003) },
+    { type: 'bandpass', f: [600, 2500], q: fixed(0.4), tau: [0.075, 0.09], gain: 0.2, step: true, attack: fixed(0.003) },
+    { type: 'bandpass', f: [2500, 8000], q: fixed(0.4), tau: [0.07, 0.085], gain: 0.12, step: true, attack: fixed(0.003) },
+  ],
   // dry stone: no give, so a sharp click, a low body and a quick slap; the room does the rest
   marble: impact({ click: 0.8, clickHz: [3000, 8000], body: 0.5, bodyHz: [350, 600], bodyTau: [0.02, 0.032], thud: 0.025, slap: 0.12, slapHz: [900, 2300], slapTau: 0.005, roll: 0.03 }),
   // a film of water: the click is smothered, the slap dull, the body the same; and the foot leaves a small wet sound and a bubble or two
@@ -151,9 +157,9 @@ const GROUNDS: Record<Surface, Layer[]> = {
   // down (about -10 dB at 250 Hz, -8 dB at 4 kHz), the footfall falls over a third of a second, steps' levels spread by 16 dB. No pitched thud: it sounded like a diving board.
   gravel: [
     heel(0.4),
-    { type: 'lowpass', f: [300, 650], q: fixed(0.5), tau: [0.012, 0.025], gain: 0.2 * LOUD * 0.5, spread: 12, attack: fixed(0.002) },
-    { type: 'bandpass', grf: true, n: [3, 5], f: [600, 1600], q: fixed(0.4), tau: [0.08, 0.16], gain: 0.12, spread: 12, attack: [0.02, 0.04] }, // the pile shifting under the weight as it rolls forward
-    { grf: true, n: [26, 47], f: [500, 5500], q: [0.8, 1.8], tau: [0.008, 0.03], gain: 0.2, spread: 16, taper: 0.6 },
+    // the low thump of the heel on the pile: short and soft (an earlier version had a 300 to 650 Hz body and a long "pile shifting" swell here, which rang for a quarter of a second and sounded like a truck bed creaking)
+    { type: 'lowpass', f: [150, 320], q: fixed(0.5), tau: [0.008, 0.014], gain: 0.16, spread: 10, attack: fixed(0.002), step: true },
+    { grf: true, n: [26, 47], f: [700, 5500], q: [0.35, 0.8], tau: [0.006, 0.02], gain: 0.3, spread: 16, taper: 0.6 }, // many stones: plain clicks of noise, no pitch
   ],
   // bare foot on rock crusted with barnacles (no recording of this exists to measure: a hard rock footfall, the crush of shell underfoot (crushed shell, mussels:
   // energy 500 Hz to 2 kHz, a sharp edge) and the crackle of barnacles themselves: dense ticks a few milliseconds long, 1.5 to 6 kHz)
@@ -163,17 +169,14 @@ const GROUNDS: Record<Surface, Layer[]> = {
     { type: 'bandpass', grf: true, n: [120, 200], f: [1500, 6000], q: [1.2, 3], tau: [0.0015, 0.004], gain: 0.7, spread: 20, taper: 0.6 }, // dense ticks, as the barnacle recordings: hundreds a second
     { grf: true, n: [3, 7], f: [700, 2200], q: fixed(1.4), tau: [0.006, 0.014], gain: 0.2, spread: 14 }, // shells breaking
   ],
-  // bare foot on wet seaweed (measured: a walk on seaweed): a soft low body, a wet slap, the slide of the foot on slime that fades over a fifth of a second, and a few bladders popping and squelches
+  // wading through kelp, measured on 10 recordings of wading (knee-deep rivers, shallows, beach): each step is a soft swell that rises over 50 to 100 ms and runs on for a third of a second or more,
+  // broad (energy 125 Hz to 5 kHz, most at 500 Hz to 2 kHz), on a continuous bed of water sound 7 to 14 dB under the peaks; no clicks, no droplets, no plops. A step is the foot pushing the
+  // water aside, the low slosh of it, a wash of finer water, and the foot and the weed pulling back out. (The first kelp had ticks and bubbles, which is water dropping into water, not legs in it.)
   kelp: [
-    heel(0.3, [500, 2500]),
-    { type: 'lowpass', f: [160, 320], q: fixed(0.5), tau: [0.015, 0.03], gain: 0.55 * LOUD * 0.5, spread: 8, attack: fixed(0.002) },
-    { kind: 'thud', f: [70, 130], tau: fixed(0.025), gain: 0.04, spread: 8 },
-    { type: 'bandpass', f: [500, 1500], q: fixed(0.5), tau: [0.02, 0.04], gain: 0.28, spread: 10 },
-    { type: 'bandpass', grf: true, n: [2, 3], f: [1200, 3200], q: fixed(0.5), tau: [0.08, 0.16], gain: 0.1, spread: 10, attack: [0.02, 0.05] }, // the slide of the foot on slime, while the weight is on it
-    { grf: true, n: [12, 24], f: [900, 4500], q: [0.8, 1.6], tau: [0.005, 0.015], gain: 0.12, spread: 14 }, // a thin layer of grit under the weed
-    { grf: true, n: [2, 3], f: [600, 1600], q: fixed(0.5), tau: [0.05, 0.1], gain: 0.1, spread: 10 }, // the film of water squeezed out
-    { grf: true, p: 0.7, n: [1, 4], f: [900, 3200], q: [2, 4], tau: [0.004, 0.009], gain: 0.2, spread: 14 }, // a bladder pops
-    { kind: 'bubble', p: 0.6, n: [1, 2], dt: [0.03, 0.18], f: [350, 1400], tau: [0.012, 0.025], gain: 0.06, spread: 10 },
+    { type: 'bandpass', dt: [0, 0.04], f: [400, 1500], q: fixed(0.4), tau: [0.12, 0.2], gain: 0.34, spread: 8, attack: [0.04, 0.09] }, // the push
+    { type: 'lowpass', dt: [0.02, 0.1], f: [120, 400], q: fixed(0.5), tau: [0.15, 0.25], gain: 0.28, spread: 8, attack: [0.05, 0.1] }, // the slosh
+    { type: 'bandpass', dt: [0.01, 0.06], f: [1500, 5000], q: fixed(0.4), tau: [0.08, 0.16], gain: 0.1, spread: 10, attack: [0.03, 0.07] }, // the finer wash
+    { type: 'bandpass', dt: [0.25, 0.45], f: [500, 1800], q: fixed(0.4), tau: [0.1, 0.2], gain: 0.24, spread: 10, attack: [0.05, 0.1] }, // the foot and the weed pulling out
   ],
 };
 
@@ -183,7 +186,7 @@ const GROUNDS: Record<Surface, Layer[]> = {
  * longer (they end less abruptly), the brightest of them are dulled, and the click on top is quieter. These numbers are a first guess from that rule, not measured: the
  * ear decides (design/steps.md). Marble and wet were measured from bare feet and are left alone.
  */
-const SHOD_SOURCE: ReadonlySet<Surface> = new Set<Surface>(['gravel', 'barnacle', 'kelp', 'snow', 'rubble']);
+const SHOD_SOURCE: ReadonlySet<Surface> = new Set<Surface>(['gravel', 'barnacle', 'snow', 'rubble']);
 export const BAREFOOT = { minAttack: 0, tauLonger: 1.3, dullAbove: 2500, dull: 0.9, clickQuieter: 0.7 } as const;
 
 /** The one footfall builder: every ground, every walker. */

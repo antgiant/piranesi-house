@@ -91,7 +91,6 @@ function plan(surface: Surface, r: Rng): Hit[] {
     }
     case 'gravel': { // shingle and pea gravel (measured: pea gravel, pebble beaches, bare feet on pebbles): the stones give and shift; most energy 500 Hz to 2 kHz, a gentle slope down (about -10 dB at 250 Hz, -8 dB at 4 kHz), the footfall falls over a third of a second, steps' levels spread by 16 dB
       const hits: Hit[] = [
-        { dt: 0, kind: 'thud', f: between(r, 120, 260), tau: 0.012, gain: 0.03 * wobble(r, 8) },
         { dt: 0, kind: 'noise', type: 'lowpass', f: logBetween(r, 300, 650), q: 0.5, tau: between(r, 0.04, 0.09), gain: 0.4 * wobble(r, 12) * LOUD * 0.5, attack: 0.004 },
         { dt: between(r, 0.01, 0.03), kind: 'noise', type: 'bandpass', f: logBetween(r, 600, 1600), q: 0.4, tau: between(r, 0.1, 0.22), gain: 0.16 * wobble(r, 12), attack: between(r, 0.02, 0.05) }, // the pile shifting
       ];

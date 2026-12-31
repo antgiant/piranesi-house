@@ -8,8 +8,8 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import clap_model as M
 
-# recording -> (minimum snr in dB, how many claps at most). Laysan (209430, 730152) and the northern royal (923743), whose bill is a great albatross's.
-SOURCES = {'923743': (28, 70), '209430': (24, 30), '730152': (26, 20), '926277': (30, 25)}
+# recording -> (minimum snr in dB, how many claps at most). Only the northern royal XC923743 (a great albatross's bill), the owner's choice; Laysan XC209430 and XC730152 and Buller's XC926277 were tried and dropped.
+SOURCES = {'923743': (28, 70)}
 MIN_LOOK = 0.60
 MIN_LOW_R = 0.50                       # the hollow body must be rebuilt as the real one (waveform correlation over the 4-60 ms after the click); clicks with no body (the Laysan) are exempt
 DUR = (0.006, 0.25)

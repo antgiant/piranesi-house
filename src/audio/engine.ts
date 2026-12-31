@@ -74,6 +74,7 @@ interface VoiceConf { gain: number; make?: (ctx: BaseAudioContext) => CallVoice;
 /** A rook has one kind of call, the caw, with small differences in pitch and texture from bird to bird. */
 const ROOK_MIX: Record<string, number> = { caw: 1 };
 const OWL_MIX: Record<string, number> = { screech: 1 };
+const ALBATROSS_MIX: Record<string, number> = { greet: 1 };
 export const BLACKBIRD_MIX = (songSeason: boolean): Record<string, number> => (songSeason ? { song: 3, alarm: 1 } : { alarm: 1 });
 /** A strophe is four to nine motifs in order, its gaps counted from where the last motif ended; an alarm is a train of three to nine "chink" notes the same way (the song's model: the alarm is one clean recording of a bird's trains). */
 const BLACKBIRD_OPTS = { ordered: ['song', 'alarm'], afterEnd: ['song', 'alarm'], bout: { song: [4, 9], alarm: [3, 9] } as Record<string, [number, number]> };
@@ -84,6 +85,8 @@ const VOICES: Partial<Record<Species, VoiceConf>> = {
   blackbird: { gain: 2.5, file: 'blackbird.bin.gz', kinds: ['song', 'alarm'], decode: (b, level) => (level === 9 ? decodeTracks(b) : decodeSf(b)), synth: (n) => (n.level === 9 ? synthTracks(n.recipe as never) : synthSf(n.recipe as never, { seed: 2 })), highpass: 500, opts: BLACKBIRD_OPTS, mix: (_m, songSeason) => BLACKBIRD_MIX(songSeason) },
   // the barn owl (the book's "pale owl"): its screech, the rook's fine model; rare, at night
   owl: { gain: 1.6, file: 'owl.bin.gz', kinds: ['screech'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2, rounds: 12 }), highpass: 300, opts: { bout: { screech: [1, 1] } }, mix: () => OWL_MIX },
+  // the albatross pair at their nest: the greeting, a clacking whirr of pulses (royal and wandering albatross recordings), in every length
+  albatross: { gain: 3, file: 'albatross.bin.gz', kinds: ['greet'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2, rounds: 12 }), highpass: 150, opts: { bout: { greet: [2, 7] } }, mix: () => ALBATROSS_MIX },
   rook: { gain: 1, file: 'rook.bin.gz', kinds: ['caw'], decode: (b) => decodeSf(b), synth: (n) => synthSf(n.recipe as never, { seed: 2 }), highpass: 120, mix: () => ROOK_MIX },
 };
 /** Which of the gull's situations (how often each call kind is used) a bird scene is. */

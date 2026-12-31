@@ -279,3 +279,10 @@ garbled the species and missed file 4, a second pass on the intro and the end wi
 
 - **Owl, final (owner):** only XC1098022 (Hessay, York; one clean screech, 1.4 s, the one the owner judged would cut through the hall noise best). The owl is rare, one bird is enough. File about 20 KB. Gain 1.6: the loud moments are about 25 dB over the quiet hall's ambience.
 - **Albatross plan (owner agreed):** two birds only ("alone of their kind"), from the royal / wandering recordings (XC34744-34747 southern royal pair at the nest, 424833 northern royal bill popping colony, 623841/623847 wandering pair at the nest, 883164), nest greeting plus bill clapping; black-browed only if the set is too thin.
+
+## Step 13: the albatross pair at the nest (greeting)
+
+- Two birds only in the game ("alone of their kind"), owner agreed; built from the great albatrosses, not the black-browed (the book's pink feet and flecked black wings, head at breastbone height, fit royal / wandering; the black-browed is smaller with grey feet). Xeno-canto has very few: the clean material is the southern royal pair at the nest (XC34745, 34746, 34747; 34744 failed to download) and the wandering pair at theirs (XC623841, 623847). XC424833 (bill popping colony) is too dense to take clean clacks from; Antipodean and wandering feeding recordings are noisy squabbles.
+- The greeting is a train of 6 to 15 rough harmonic pulses (the book's "clacking whirring"). Fine model (as the rook and owl), `bird_train.py` with `MAX_DUR=1.9 BRIDGE=0.1 CLIP=1.01`, 53 notes from 5 recordings, 0.08 to 1.9 s, 313 KB (`public/albatross.bin.gz`), rebuild texture median 0.976. A call is 2 to 7 notes (`bout greet [2,7]`) from one recording. The `albatross-nest` hall (mode `chick`) already asked for an `albatross` voice; it had none until now.
+- Gain 3: the owner worried it would be too quiet; first measure (gain 1) was 11 dB over the quiet hall's ambience, now about 19 dB.
+- Not yet: the bill clapping (no clean source; synthesise from measured clicks, a separate step), the chick (`chick` species has no voice either), a shriek.

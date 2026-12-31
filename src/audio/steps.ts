@@ -118,7 +118,12 @@ const SNOW = LOUD * 0.27;
 /** Every ground: what its footfall is made of (measured from recordings where one exists, see design/steps.md). */
 const GROUNDS: Record<Surface, Layer[]> = {
   // bare foot on tile, calibrated on a bare-foot recording the owner judged "really captures the slap of a foot on tile" (onset 4 ms, -20 dB in 8 ms, 2 to 16 kHz 6 to 12 dB above 1 kHz): a bright slap, hardly any body
-  tile: impact({ click: 2.2, clickHz: [5000, 9500], body: 0.3, bodyHz: [250, 600], bodyTau: [0.008, 0.014], thud: 0.02, slap: 1.9, slapHz: [2000, 4500], slapTau: 0.004, roll: 0 }),
+  tile: [
+    ...impact({ click: 2.2, clickHz: [5000, 9500], body: 0.3, bodyHz: [250, 600], bodyTau: [0.008, 0.014], thud: 0.02, slap: 1.9, slapHz: [2000, 4500], slapTau: 0.004, roll: 0 }),
+    // the room's ring, from the owner's tile clip: in the tail (50 to 250 ms) the energy is below 300 Hz and in one broad band 2 to 6 kHz, with the middle (300 to 1500 Hz) 9 to 12 dB lower
+    { type: 'lowpass', f: [180, 260], q: fixed(0.7), tau: [0.07, 0.09], gain: 0.09, step: true, attack: fixed(0.003) },
+    { type: 'bandpass', f: [2400, 5200], q: fixed(0.7), tau: [0.06, 0.08], gain: 0.5, step: true, attack: fixed(0.003) },
+  ],
   // dry stone: no give, so a sharp click, a low body and a quick slap; the room does the rest
   marble: impact({ click: 0.8, clickHz: [3000, 8000], body: 0.5, bodyHz: [350, 600], bodyTau: [0.02, 0.032], thud: 0.025, slap: 0.12, slapHz: [900, 2300], slapTau: 0.005, roll: 0.03 }),
   // a film of water: the click is smothered, the slap dull, the body the same; and the foot leaves a small wet sound and a bubble or two

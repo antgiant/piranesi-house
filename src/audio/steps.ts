@@ -165,6 +165,49 @@ function tileFoot(r: Rng): Layer[] {
   return out;
 }
 
+/**
+ * What a granular ground (sand, gravel, shingle, cobbles, crushed shell, even loose snow) is, in the few numbers that change how a step on it sounds.
+ *   size     - typical grain diameter, millimetres (sand 0.3, pea gravel 5 to 10, shingle 20 to 30, cobbles 60)
+ *   sorting  - 0 every grain the same, 1 a wide mix: the size under each foot varies from step to step
+ *   angular  - 0 rounded pebbles, 1 sharp crushed stone or shell (brighter, sharper, more ringing clicks)
+ *   wet      - 0 dry, 1 soaked: duller, smaller clicks, a squelch under the foot
+ *   loose    - 0 packed and firm, 1 deep and loose (the foot sinks, a longer slide)
+ * Physics behind the scaling (each a prior, then checked against recordings, see design/steps.md): the time two bodies are in contact when they collide grows in proportion
+ * to their size (Hertz), so a smaller grain gives a shorter and brighter click; the number of grains the foot sets moving falls with the square of their size (a few hundred stones
+ * under a foot of gravel, many thousands of sand grains), and a single bigger grain is louder. Below about 2 mm the clicks merge into a hiss, so that is built as a continuous bed.
+ */
+export interface GrainSpec { size: number; sorting: number; angular: number; wet: number; loose: number }
+export const GRAINS = {
+  sand: { size: 0.3, sorting: 0.15, angular: 0.2, wet: 0, loose: 0.6 },
+  gravel: { size: 8, sorting: 0.3, angular: 0.35, wet: 0, loose: 0.4 },
+  shingle: { size: 25, sorting: 0.4, angular: 0.1, wet: 0, loose: 0.5 },
+} satisfies Record<string, GrainSpec>;
+const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
+
+/** A granular ground: the layers for one step, drawn from a grain description. */
+function granular(spec: GrainSpec): (r: Rng) => Layer[] {
+  return (r) => {
+    const d = clamp(spec.size * Math.pow(10, 0.35 * spec.sorting * gauss(r)), 0.1, 120); // the grain size under this foot
+    const wet = spec.wet, ang = spec.angular;
+    const fc = clamp(4500 * Math.pow(8 / d, 0.25) * (1 - 0.45 * wet), 1200, 9000); // where a click's energy is centred
+    const tau = clamp(0.0035 * Math.pow(d / 8, 0.6) * (1 + 0.8 * wet), 0.0009, 0.02); // how long a click lasts
+    const n = Math.round(clamp(100 * Math.pow(8 / d, 0.8), 12, 160)); // how many clicks the foot makes
+    const level = clamp(Math.pow(d / 8, 0.25), 0.5, 1.5) * (1 - 0.35 * wet); // how loud one is
+    const hiss = clamp(Math.pow(4 / d, 0.5) - 0.6, 0, 3); // fine grains merge into a continuous sound
+    const layers: Layer[] = [
+      heel(0.4 * level, [fc * 0.4, fc * 1.0]),
+      // a non-resonant low bed (the foot and the pile): plain low noise. (A resonant low body and long narrow-band grains rang at one pitch through the whole step and sounded like a truck bed groaning)
+      { type: 'lowpass', f: [120, 320], q: fixed(0.5), tau: [0.03 * (1 + spec.loose), 0.06 * (1 + spec.loose)], gain: 0.5 * level, spread: 10, attack: fixed(0.004), step: true },
+      // the stones: many short, broad, bright clicks, coming as the force of the foot does
+      { grf: true, n: [Math.round(n * 0.7), Math.round(n * 1.3)], f: [fc * 0.3, Math.min(9500, fc * 1.7)], q: [0.4 * (1 + 1.2 * ang), 0.8 * (1 + 1.2 * ang)], tau: [tau * 0.5, tau * 1.4], gain: 0.22 * level * (1 + 0.4 * ang), spread: 16, taper: 0.6 },
+    ];
+    if (d > 3) layers.push({ grf: true, n: [Math.max(1, Math.round(60 * Math.pow(d, -1))), Math.max(2, Math.round(140 * Math.pow(d, -1)))], f: [fc * 0.2, fc * 0.8], q: [0.5, 1], tau: [tau * 2.5, tau * 5], gain: 0.28 * level, spread: 14 }); // the bigger stones
+    if (hiss > 0.02) layers.push({ grf: true, n: [4, 8], f: [fc * 0.6, Math.min(9500, fc * 1.8)], q: fixed(0.4), tau: [0.015, 0.045], gain: 0.16 * hiss * level, spread: 8, attack: [0.004, 0.012] }); // the hiss of very fine grains
+    if (wet > 0.05) layers.push({ type: 'bandpass', dt: [0.01, 0.06], f: [300, 900], q: fixed(0.5), tau: [0.03, 0.08], gain: 0.15 * wet, spread: 10, attack: [0.01, 0.03] }); // the squelch
+    return layers;
+  };
+}
+
 /** Every ground: what its footfall is made of (measured from recordings where one exists, see design/steps.md). */
 const GROUNDS: Record<Surface, Layer[] | ((r: Rng) => Layer[])> = {
   // bare foot on tile, calibrated on a bare-foot recording the owner judged "really captures the slap of a foot on tile" (onset 4 ms, -20 dB in 8 ms, 2 to 16 kHz 6 to 12 dB above 1 kHz): a bright slap, hardly any body
@@ -198,17 +241,9 @@ const GROUNDS: Record<Surface, Layer[] | ((r: Rng) => Layer[])> = {
     { kind: 'thud', f: [220, 380], tau: fixed(0.009), gain: 0.012, spread: 8 },
     { grf: true, n: [16, 29], f: [900, 5000], q: [0.9, 2], tau: [0.008, 0.024], gain: 0.28, spread: 19, taper: 0.5 },
   ],
-  // shingle and pea gravel (measured: pea gravel, pebble beaches, bare feet on pebbles): the stones give and shift; most energy 500 Hz to 2 kHz, a gentle slope
-  // down (about -10 dB at 250 Hz, -8 dB at 4 kHz), the footfall falls over a third of a second, steps' levels spread by 16 dB. No pitched thud: it sounded like a diving board.
-  gravel: [
-    heel(0.4),
-    // a non-resonant low bed (the foot and the pile): plain low noise, no pitch. The first recipes had a 300 to 650 Hz body and long narrow-band grains, which rang at about 550 Hz for the whole step (seen in the spectrogram; neither recording has it) and sounded like a truck bed groaning
-    { type: 'lowpass', f: [120, 320], q: fixed(0.5), tau: [0.03, 0.06], gain: 0.2, spread: 10, attack: fixed(0.004), step: true },
-    // the stones: many short, broad, bright clicks (real pebble clicks are a few milliseconds long and centred near 4 to 5 kHz), coming as the force of the foot does
-    { grf: true, n: [70, 120], f: [800, 8000], q: [0.4, 0.8], tau: [0.0015, 0.005], gain: 0.22, spread: 16, taper: 0.6 },
-    // the bigger stones: fewer, lower, a little longer
-    { grf: true, n: [6, 14], f: [500, 2500], q: [0.5, 1], tau: [0.004, 0.01], gain: 0.28, spread: 14 },
-  ],
+  gravel: granular(GRAINS.gravel),
+  sand: granular(GRAINS.sand),
+  shingle: granular(GRAINS.shingle),
   // bare foot on rock crusted with barnacles (no recording of this exists to measure: a hard rock footfall, the crush of shell underfoot (crushed shell, mussels:
   // energy 500 Hz to 2 kHz, a sharp edge) and the crackle of barnacles themselves: dense ticks a few milliseconds long, 1.5 to 6 kHz)
   barnacle: [
@@ -278,8 +313,9 @@ function build(layers: Layer[], r: Rng, walker: Walker, soften: boolean, hard: b
 }
 
 /** `side` is -1 for the left foot and 1 for the right: the two are never quite alike (the pitch of the body of the step differs by a few per cent, and one lands a little harder). */
-export function stepPlan(surface: Surface, r: Rng = Math.random, side: -1 | 1 = 1, walker: Walker = AVERAGE_WALKER): Hit[] {
-  const ground = GROUNDS[surface];
+export function stepPlan(surface: Surface, r: Rng = Math.random, side: -1 | 1 = 1, walker: Walker = AVERAGE_WALKER, grain?: Partial<GrainSpec>): Hit[] {
+  const preset = (GRAINS as Record<string, GrainSpec>)[surface];
+  const ground = preset && grain ? granular({ ...preset, ...grain }) : GROUNDS[surface];
   const hits = build(typeof ground === 'function' ? ground(r) : ground, r, walker, SHOD_SOURCE.has(surface), surface === 'marble' || surface === 'wet' || surface === 'tile');
   for (const h of hits) { if (h.type === 'lowpass' || h.kind === 'thud') h.f *= 1 + 0.07 * side; h.gain *= side > 0 ? 1.06 : 0.94; }
   return hits;

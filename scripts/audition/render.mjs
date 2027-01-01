@@ -42,7 +42,7 @@ const r = await page.evaluate(async ([gain, low, swell, wet, secs, solo, extra])
   const dripsN = extra ? (JSON.parse(extra)._drips ?? 0) : 0; // N plain drips, 1.6 s apart, with the scene's reverb (to measure them)
   for (let i = 0; i < dripsN; i++) e.drip(1 + i * 1.6, 0.12);
   const st = extra ? JSON.parse(extra)._steps : null; // {surface, n, gap}: n bare footsteps on a surface, gap seconds apart (a little uneven)
-  if (st) { let tt = 1; for (let i = 0; i < st.n; i++) { ctx.__t = tt; e.footstep(st.surface, st.effort === undefined ? undefined : { weight: 1, effort: st.effort }); tt += st.gap * (0.8 + Math.random() * 0.4); } ctx.__t = 0; }
+  if (st) { let tt = 1; for (let i = 0; i < st.n; i++) { ctx.__t = tt; e.footstep(st.surface, st.effort === undefined ? undefined : { weight: 1, effort: st.effort }, st.grain); tt += st.gap * (0.8 + Math.random() * 0.4); } ctx.__t = 0; }
   if (only) { e.rainGain.gain.cancelScheduledValues(0); e.rainGain.gain.setValueAtTime(0, 0); }
   if (solo && e.falls) { const keep = solo.split(','); for (const [k, g] of Object.entries(e.falls.layer)) if (!keep.includes(k)) { g.gain.cancelScheduledValues(0); g.gain.setValueAtTime(0, 0); } if (!keep.includes('diffuse')) for (const g of e.falls.diffuse) { g.gain.cancelScheduledValues(0); g.gain.setValueAtTime(0, 0); } }
   if (solo && e.stairs) { const keep = solo.split(','); for (const [k, g] of Object.entries(e.stairs.g)) { const grp = k === 'steps' || k === 'plops' || k === 'foam' ? 'steps' : 'shaft'; if (!keep.includes(grp) && !keep.includes(k)) { g.gain.cancelScheduledValues(0); g.gain.setValueAtTime(0, 0); } } }

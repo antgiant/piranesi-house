@@ -13,7 +13,7 @@ import { hydrologyAt } from '../sim/hydrology';
 import { leaksOf } from '../world/leaks';
 import { azimuthTo, bearingFromAz, distanceTo, headingOf, nearestOnWall, proximity, sideOfHeading, wallPoint, type Pose } from './pose';
 
-export type Surface = 'marble' | 'wet' | 'shallow' | 'rubble' | 'snow' | 'gravel' | 'barnacle' | 'kelp' | 'tile';
+export type Surface = 'marble' | 'wet' | 'shallow' | 'rubble' | 'snow' | 'gravel' | 'barnacle' | 'kelp' | 'tile' | 'sand' | 'shingle';
 export type TideSound = 'none' | 'approach' | 'booming' | 'submerged';
 
 export type Bearing = 'ahead' | 'right' | 'behind' | 'left';

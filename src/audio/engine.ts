@@ -12,7 +12,7 @@ import { Stream } from './stream';
 import { Wind } from './wind';
 import { allOn, maskScene, type Elements } from './elements';
 import { buildImpulse } from './room';
-import { stepPlan, type Hit, type Walker } from './steps';
+import { stepPlan, type GrainSpec, type Hit, type Walker } from './steps';
 import { CHIRP, bubbleDamping, dripPitch } from './bubbles';
 import { Patter } from './patter';
 import { waterBuffer } from './buffers';
@@ -1099,7 +1099,7 @@ export class AudioEngine {
   }
 
   /** One footstep on a surface. Called when the visitor moves. */
-  footstep(surface: Surface, walker?: Walker): void {
+  footstep(surface: Surface, walker?: Walker, grain?: Partial<GrainSpec>): void {
     const ctx = this.ctx;
     if (!ctx) return;
     if (!this.usable() || !this.elements.footsteps) return;
@@ -1108,6 +1108,6 @@ export class AudioEngine {
     // (a person's two feet are never quite alike), taking turns
     this.leftFoot = !this.leftFoot;
     const f = { ...FEET, x: this.leftFoot ? -0.14 : 0.14 };
-    for (const h of stepPlan(surface, Math.random, this.leftFoot ? -1 : 1, walker)) this.playHit(t + h.dt, h, f);
+    for (const h of stepPlan(surface, Math.random, this.leftFoot ? -1 : 1, walker, grain)) this.playHit(t + h.dt, h, f);
   }
 }

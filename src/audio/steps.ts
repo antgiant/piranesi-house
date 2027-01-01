@@ -202,9 +202,12 @@ const GROUNDS: Record<Surface, Layer[] | ((r: Rng) => Layer[])> = {
   // down (about -10 dB at 250 Hz, -8 dB at 4 kHz), the footfall falls over a third of a second, steps' levels spread by 16 dB. No pitched thud: it sounded like a diving board.
   gravel: [
     heel(0.4),
-    { type: 'lowpass', f: [300, 650], q: fixed(0.5), tau: [0.012, 0.025], gain: 0.2 * LOUD * 0.5, spread: 12, attack: fixed(0.002) },
-    { type: 'bandpass', grf: true, n: [3, 5], f: [600, 1600], q: fixed(0.4), tau: [0.08, 0.16], gain: 0.12, spread: 12, attack: [0.02, 0.04] }, // the pile shifting under the weight as it rolls forward
-    { grf: true, n: [26, 47], f: [500, 5500], q: [0.8, 1.8], tau: [0.008, 0.03], gain: 0.2, spread: 16, taper: 0.6 },
+    // a non-resonant low bed (the foot and the pile): plain low noise, no pitch. The first recipes had a 300 to 650 Hz body and long narrow-band grains, which rang at about 550 Hz for the whole step (seen in the spectrogram; neither recording has it) and sounded like a truck bed groaning
+    { type: 'lowpass', f: [120, 320], q: fixed(0.5), tau: [0.03, 0.06], gain: 0.2, spread: 10, attack: fixed(0.004), step: true },
+    // the stones: many short, broad, bright clicks (real pebble clicks are a few milliseconds long and centred near 4 to 5 kHz), coming as the force of the foot does
+    { grf: true, n: [70, 120], f: [800, 8000], q: [0.4, 0.8], tau: [0.0015, 0.005], gain: 0.22, spread: 16, taper: 0.6 },
+    // the bigger stones: fewer, lower, a little longer
+    { grf: true, n: [6, 14], f: [500, 2500], q: [0.5, 1], tau: [0.004, 0.01], gain: 0.28, spread: 14 },
   ],
   // bare foot on rock crusted with barnacles (no recording of this exists to measure: a hard rock footfall, the crush of shell underfoot (crushed shell, mussels:
   // energy 500 Hz to 2 kHz, a sharp edge) and the crackle of barnacles themselves: dense ticks a few milliseconds long, 1.5 to 6 kHz)

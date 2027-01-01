@@ -107,3 +107,7 @@ A step is thump (heel), a big slap (the front of the foot coming down), then a q
 - The heel is independent: it sounds 50 to 105 ms before the slap (median 72, sd 22; the loading response of gait is about 10% of a 1.1 s stride) and its level against the slap varies by 9 dB with no link to flatness.
 - `tileFoot(r)` in `steps.ts` draws `flat`, `lead` and the heel level per step and builds the layers from them. Grounds may now be a function of the random draw. Reusable for marble and wet floors.
 - Result on 46 rendered steps: slap sd 5.8 dB (7), rise 1.1 to 3.4 ms at p10 to p90 (0.6 to 4.5), heel 71 ms before (71), heel spread sd 24 ms (22).
+
+## Tile adopted for stone floors
+
+After a long calibration against one bare-foot tile clip (foot model: flat or angled landing, independent heel lead and level; needle-thin slap with measured rise and fall; warm settling body; bright air; pitched ring), the owner judged the slap close enough to live with ("the game version is close enough"). Stone floors now play `tile`. Known gaps: the slap can still read slightly fibrous, and the tail has no grain. A component-swap listening page (real and game steps spliced at the heel, the first 3 ms and after 40 ms) was built to find which part if it is revisited. `marble` stays in the table, unused. Next ideas if revisited: automatic fitting against a spectral loss; more than one tile recording; listening in a hall's reverb; reuse the foot model for wood, marble and wet floors.

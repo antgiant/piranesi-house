@@ -189,7 +189,7 @@ function granular(spec: GrainSpec): (r: Rng) => Layer[] {
   return (r) => {
     const d = clamp(spec.size * Math.pow(10, 0.35 * spec.sorting * gauss(r)), 0.1, 120); // the grain size under this foot
     const wet = spec.wet, ang = spec.angular;
-    const fc = clamp(4500 * Math.pow(8 / d, 0.25) * (1 - 0.45 * wet), 1200, 9000); // where a click's energy is centred
+    const fc = clamp(2100 * Math.pow(8 / d, 0.2) * (1 - 0.45 * wet), 800, 6000); // where a click's energy is centred
     const tau = clamp(0.0035 * Math.pow(d / 8, 0.6) * (1 + 0.8 * wet), 0.0009, 0.02); // how long a click lasts
     const n = Math.round(clamp(100 * Math.pow(8 / d, 0.8), 12, 160)); // how many clicks the foot makes
     const level = clamp(Math.pow(d / 8, 0.25), 0.5, 1.5) * (1 - 0.35 * wet); // how loud one is
@@ -199,7 +199,7 @@ function granular(spec: GrainSpec): (r: Rng) => Layer[] {
       // a non-resonant low bed (the foot and the pile): plain low noise. (A resonant low body and long narrow-band grains rang at one pitch through the whole step and sounded like a truck bed groaning)
       { type: 'lowpass', f: [120, 320], q: fixed(0.5), tau: [0.03 * (1 + spec.loose), 0.06 * (1 + spec.loose)], gain: 0.5 * level, spread: 10, attack: fixed(0.004), step: true },
       // the stones: many short, broad, bright clicks, coming as the force of the foot does
-      { grf: true, n: [Math.round(n * 0.7), Math.round(n * 1.3)], f: [fc * 0.3, Math.min(9500, fc * 1.7)], q: [0.4 * (1 + 1.2 * ang), 0.8 * (1 + 1.2 * ang)], tau: [tau * 0.5, tau * 1.4], gain: 0.22 * level * (1 + 0.4 * ang), spread: 16, taper: 0.6 },
+      { grf: true, n: [Math.round(n * 0.7), Math.round(n * 1.3)], f: [fc * 0.35, Math.min(9500, fc * 2.2)], q: [0.4 * (1 + 1.2 * ang), 0.8 * (1 + 1.2 * ang)], tau: [tau * 0.5, tau * 1.4], gain: 0.22 * level * (1 + 0.4 * ang), spread: 16, taper: 0.6 },
     ];
     if (d > 3) layers.push({ grf: true, n: [Math.max(1, Math.round(60 * Math.pow(d, -1))), Math.max(2, Math.round(140 * Math.pow(d, -1)))], f: [fc * 0.2, fc * 0.8], q: [0.5, 1], tau: [tau * 2.5, tau * 5], gain: 0.28 * level, spread: 14 }); // the bigger stones
     if (hiss > 0.02) layers.push({ grf: true, n: [4, 8], f: [fc * 0.6, Math.min(9500, fc * 1.8)], q: fixed(0.4), tau: [0.015, 0.045], gain: 0.16 * hiss * level, spread: 8, attack: [0.004, 0.012] }); // the hiss of very fine grains

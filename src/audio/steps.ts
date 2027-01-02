@@ -197,10 +197,11 @@ function granular(spec: GrainSpec): (r: Rng) => Layer[] {
     const layers: Layer[] = [
       heel(0.4 * level, [fc * 0.4, fc * 1.0]),
       // a non-resonant low bed (the foot and the pile): plain low noise. (A resonant low body and long narrow-band grains rang at one pitch through the whole step and sounded like a truck bed groaning)
-      { type: 'lowpass', f: [120, 320], q: fixed(0.5), tau: [0.03 * (1 + spec.loose), 0.06 * (1 + spec.loose)], gain: 0.5 * level, spread: 10, attack: fixed(0.004), step: true },
+      { type: 'bandpass', f: [350, 800], q: fixed(0.35), tau: [0.02 * (1 + spec.loose), 0.05 * (1 + spec.loose)], gain: 0.16 * level, spread: 10, attack: fixed(0.004), step: true },
       // the stones: many short, broad, bright clicks, coming as the force of the foot does
       { grf: true, n: [Math.round(n * 0.7), Math.round(n * 1.3)], f: [fc * 0.35, Math.min(9500, fc * 2.2)], q: [0.4 * (1 + 1.2 * ang), 0.8 * (1 + 1.2 * ang)], tau: [tau * 0.5, tau * 1.4], gain: 0.22 * level * (1 + 0.4 * ang), spread: 16, taper: 0.6 },
     ];
+    layers.push({ type: 'highpass', grf: true, n: [6, 12], f: [6500, 9000], q: fixed(0.7), tau: [0.004, 0.012], gain: 0.05 * level, spread: 10 }); // air: the top octave real gravel has and a few-kilohertz click alone lacks
     if (d > 3) layers.push({ grf: true, n: [Math.max(1, Math.round(60 * Math.pow(d, -1))), Math.max(2, Math.round(140 * Math.pow(d, -1)))], f: [fc * 0.2, fc * 0.8], q: [0.5, 1], tau: [tau * 2.5, tau * 5], gain: 0.28 * level, spread: 14 }); // the bigger stones
     if (hiss > 0.02) layers.push({ grf: true, n: [4, 8], f: [fc * 0.6, Math.min(9500, fc * 1.8)], q: fixed(0.4), tau: [0.015, 0.045], gain: 0.16 * hiss * level, spread: 8, attack: [0.004, 0.012] }); // the hiss of very fine grains
     if (wet > 0.05) layers.push({ type: 'bandpass', dt: [0.01, 0.06], f: [300, 900], q: fixed(0.5), tau: [0.03, 0.08], gain: 0.15 * wet, spread: 10, attack: [0.01, 0.03] }); // the squelch

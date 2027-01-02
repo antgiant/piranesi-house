@@ -45,12 +45,13 @@ describe('a bare footstep', () => {
     expect(bubbles).toBeGreaterThan(200);
     expect(Math.max(...stepPlan('shallow', seeded(5)).map((h) => h.tau))).toBeGreaterThan(Math.max(...stepPlan('marble', seeded(5)).map((h) => h.tau)));
   });
-  it('is heavier for a heavy walker: louder and lower, on any ground', () => {
+  it('is heavier for a heavy walker: louder, and lower on a floor (more grains, not lower, on loose ground)', () => {
     for (const sf of SURFACES) {
       const light = stepPlan(sf, seeded(9), 1, { weight: 0.7, effort: 0.5 }), heavy = stepPlan(sf, seeded(9), 1, { weight: 1.4, effort: 0.5 });
       const sum = (p: typeof light): number => p.reduce((x, h) => x + h.gain, 0);
       expect(sum(heavy)).toBeGreaterThan(sum(light));
-      expect(Math.min(...heavy.map((h) => h.f))).toBeLessThan(Math.min(...light.map((h) => h.f)));
+      if (['gravel', 'sand', 'shingle'].includes(sf)) expect(heavy.length).toBeGreaterThan(light.length); // loose ground: a heavy foot moves more grains, at the same pitch
+      else expect(Math.min(...heavy.map((h) => h.f))).toBeLessThan(Math.min(...light.map((h) => h.f)));
     }
   });
   it('changes the shape of the step with effort, not only its level: a firm step is all heel, a gentle one carries on to the toe', () => {

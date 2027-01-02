@@ -79,6 +79,10 @@ interface Layer {
   taper?: number;
   /** Follows the foot's force over the step (`grf`): when the sounds come, and how loud, is drawn from the heel strike, the weight rolling forward, and the push-off of the toe. */
   grf?: boolean;
+  /** Which force curve drives a `grf` layer: the default brief heel spike of a hard or firm ground, or 'roll' for a yielding one (the foot lands softly, sinks, and rolls through the grains the whole time it is down, then kicks them at push-off). */
+  curve?: 'roll';
+  /** A loose-grain layer: a heavier foot sets more grains moving and pushes them harder (more, and louder), but does not lower their pitch, as it would a floor's resonance. */
+  loose?: boolean;
   /** Takes the level of this footfall (shared by the whole impact), so the click, body and slap rise and fall together. */
   step?: boolean;
 }
@@ -95,6 +99,12 @@ export function grf(p: number, effort: number): number {
   const soft = 1 - effort, g = (c: number, w: number): number => Math.exp(-0.5 * ((p - c) / w) ** 2);
   const fade = p < 0.7 ? 1 : Math.max(0, 1 - (p - 0.7) / 0.3);
   return g(0.02, 0.02 + 0.02 * soft) + (0.1 + 0.05 * soft) * fade + (0.06 + 0.12 * soft) * g(0.25 + 0.1 * soft, 0.06);
+}
+/** The force the sound sees on a yielding ground (sand, gravel, snow): no hard spike. A soft landing (about 25 ms to its peak), a long sustained roll of the foot forward through the grains, and a kick of them at push-off. */
+export function rollForce(p: number, effort: number): number {
+  const soft = 1 - effort, g = (c: number, w: number): number => Math.exp(-0.5 * ((p - c) / w) ** 2);
+  const up = 1 - Math.exp(-p / 0.04), fade = p < 0.72 ? 1 : Math.max(0, 1 - (p - 0.72) / 0.28);
+  return 0.9 * g(0.07, 0.05) + (0.5 + 0.15 * soft) * up * fade + 0.55 * g(0.78, 0.08);
 }
 /** How long the foot is down, seconds (a slower, gentler step has the foot down longer). */
 export const stanceSeconds = (effort: number): number => 0.4 + 0.1 * (1 - effort);
@@ -194,16 +204,18 @@ function granular(spec: GrainSpec): (r: Rng) => Layer[] {
     const n = Math.round(clamp(100 * Math.pow(8 / d, 0.8), 12, 160)); // how many clicks the foot makes
     const level = clamp(Math.pow(d / 8, 0.25), 0.5, 1.5) * (1 - 0.35 * wet); // how loud one is
     const hiss = clamp(Math.pow(4 / d, 0.5) - 0.6, 0, 3); // fine grains merge into a continuous sound
+    const soft = { curve: 'roll' as const, grf: true as const, loose: true as const };
     const layers: Layer[] = [
-      heel(0.4 * level, [fc * 0.4, fc * 1.0]),
-      // a non-resonant low bed (the foot and the pile): plain low noise. (A resonant low body and long narrow-band grains rang at one pitch through the whole step and sounded like a truck bed groaning)
-      { type: 'bandpass', f: [350, 800], q: fixed(0.35), tau: [0.02 * (1 + spec.loose), 0.05 * (1 + spec.loose)], gain: 0.16 * level, spread: 10, attack: fixed(0.004), step: true },
-      // the stones: many short, broad, bright clicks, coming as the force of the foot does
-      { grf: true, n: [Math.round(n * 0.7), Math.round(n * 1.3)], f: [fc * 0.35, Math.min(9500, fc * 2.2)], q: [0.4 * (1 + 1.2 * ang), 0.8 * (1 + 1.2 * ang)], tau: [tau * 0.5, tau * 1.4], gain: 0.22 * level * (1 + 0.4 * ang), spread: 16, taper: 0.6 },
+      // the landing is soft, the stones give: a gentle low-mid thump, no sharp tick
+      { loose: true, type: 'bandpass', f: [300, 650], q: fixed(0.5), tau: [0.01, 0.02], gain: 0.2 * level, spread: 8, attack: [0.006, 0.012], step: true },
+      // the foot sinking and rolling: a continuous wash of overlapping swells of grain noise, the whole time the foot is down
+      { ...soft, type: 'bandpass', n: [10, 16], f: [fc * 0.4, fc * 1.3], q: fixed(0.4), tau: [0.05, 0.11], gain: 0.07 * level * (1 + spec.loose), spread: 8, attack: [0.015, 0.04] },
+      // the stones, each a short soft click (not a sharp crack), coming as the foot's force does
+      { ...soft, n: [Math.round(n * 0.7), Math.round(n * 1.3)], f: [fc * 0.35, Math.min(9500, fc * 2.2)], q: [0.4 * (1 + 1.2 * ang), 0.8 * (1 + 1.2 * ang)], tau: [tau * 0.9, tau * 2.2], gain: 0.16 * level * (1 + 0.4 * ang), spread: 12, attack: [0.0015, 0.004] },
     ];
-    layers.push({ type: 'highpass', grf: true, n: [6, 12], f: [6500, 9000], q: fixed(0.7), tau: [0.004, 0.012], gain: 0.05 * level, spread: 10 }); // air: the top octave real gravel has and a few-kilohertz click alone lacks
-    if (d > 3) layers.push({ grf: true, n: [Math.max(1, Math.round(60 * Math.pow(d, -1))), Math.max(2, Math.round(140 * Math.pow(d, -1)))], f: [fc * 0.2, fc * 0.8], q: [0.5, 1], tau: [tau * 2.5, tau * 5], gain: 0.28 * level, spread: 14 }); // the bigger stones
-    if (hiss > 0.02) layers.push({ grf: true, n: [4, 8], f: [fc * 0.6, Math.min(9500, fc * 1.8)], q: fixed(0.4), tau: [0.015, 0.045], gain: 0.16 * hiss * level, spread: 8, attack: [0.004, 0.012] }); // the hiss of very fine grains
+    layers.push({ ...soft, type: 'highpass', n: [6, 12], f: [6500, 9000], q: fixed(0.7), tau: [0.004, 0.012], gain: 0.04 * level, spread: 10, attack: [0.001, 0.003] }); // air
+    if (d > 3) layers.push({ ...soft, n: [Math.max(1, Math.round(60 * Math.pow(d, -1))), Math.max(2, Math.round(140 * Math.pow(d, -1)))], f: [fc * 0.2, fc * 0.8], q: [0.5, 1], tau: [tau * 2.5, tau * 5], gain: 0.2 * level, spread: 10, attack: [0.003, 0.008] }); // the bigger stones shifting
+    if (hiss > 0.02) layers.push({ ...soft, n: [4, 8], f: [fc * 0.6, Math.min(9500, fc * 1.8)], q: fixed(0.4), tau: [0.015, 0.045], gain: 0.16 * hiss * level, spread: 8, attack: [0.004, 0.012] }); // the hiss of very fine grains
     if (wet > 0.05) layers.push({ type: 'bandpass', dt: [0.01, 0.06], f: [300, 900], q: fixed(0.5), tau: [0.03, 0.08], gain: 0.15 * wet, spread: 10, attack: [0.01, 0.03] }); // the squelch
     return layers;
   };
@@ -279,21 +291,22 @@ export const BAREFOOT = { minAttack: 0, tauLonger: 1.3, dullAbove: 2500, dull: 0
 /** The one footfall builder: every ground, every walker. */
 function build(layers: Layer[], r: Rng, walker: Walker, soften: boolean, hard: boolean): Hit[] {
   const soft = 1 - walker.effort, stance = stanceSeconds(walker.effort);
-  let gmax = 0; for (let k = 0; k <= 50; k++) gmax = Math.max(gmax, grf(k / 50, walker.effort));
+  let gmax = 0, rmax = 0; for (let k = 0; k <= 50; k++) { gmax = Math.max(gmax, grf(k / 50, walker.effort)); rmax = Math.max(rmax, rollForce(k / 50, walker.effort)); }
   const w = wobble(r, 8 + 4 * soft) * LOUD; // one level for the whole impact, so its click, body and slap rise and fall together
   const heavy = Math.pow(walker.weight, 0.9), low = Math.pow(walker.weight, -0.2);
   const hits: Hit[] = [];
   for (const l of layers) {
     if (l.p !== undefined && r() >= l.p) continue;
-    const n = l.n ? l.n[0] + Math.floor(r() * (l.n[1] - l.n[0] + 1)) : 1;
+    const n0 = l.n ? l.n[0] + Math.floor(r() * (l.n[1] - l.n[0] + 1)) : 1, n = l.loose ? Math.max(1, Math.round(n0 * walker.weight)) : n0; // a heavy foot moves more grains
     for (let i = 0; i < n; i++) {
       let u = l.crowd ? Math.pow(r(), l.crowd) : r(), dt = l.dt ? l.dt[0] + (l.dt[1] - l.dt[0]) * u : 0, force = 1;
       if (l.grf) { // when: drawn in proportion to the foot's force (rejection sampling); how loud: follows the force there
-        let p = r(); for (let k = 0; k < 60 && r() * Math.sqrt(gmax) > Math.sqrt(grf(p, walker.effort)); k++) p = r();
-        u = p; dt = p * stance; force = Math.pow(grf(p, walker.effort) / gmax, 0.25); // grains arrive at a rate and with a level that together make the envelope's power
+        const fn = l.curve === 'roll' ? rollForce : grf, fm = l.curve === 'roll' ? rmax : gmax;
+        let p = r(); for (let k = 0; k < 60 && r() * Math.sqrt(fm) > Math.sqrt(fn(p, walker.effort)); k++) p = r();
+        u = p; dt = p * stance; force = Math.pow(fn(p, walker.effort) / fm, 0.25); // grains arrive at a rate and with a level that together make the envelope's power
       }
       let f = logBetween(r, l.f);
-      if (f < 700) f *= low; // a heavy foot is lower
+      if (f < 700 && !l.loose) f *= low; // a heavy foot is lower
       const h: Hit = {
         dt, kind: l.kind ?? 'noise', f, tau: between(r, l.tau),
         gain: l.gain * heavy * force * (l.step ? w : 1) * (l.spread ? wobble(r, l.spread) : 1) * (l.grf ? 1 : 1 - (l.taper ?? 0) * u),
